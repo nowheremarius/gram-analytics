@@ -70,11 +70,25 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
     assert page.locator('#wSelect').is_visible()
     page.select_option('#wDepth','range')
     assert page.locator('#wDates').is_visible()
+    page.select_option('#wTheme','light')
+    assert page.evaluate("document.documentElement.className==='light'")
+    page.select_option('#wColor','rose')
+    assert page.evaluate("document.documentElement.style.getPropertyValue('--accent')===palette.rose[1]")
+    page.fill('#include','u1, c2')
+    page.fill('#omit','u1')
+    for w,h in [(800,600),(1280,800)]:
+        page.set_viewport_size(dict(width=w,height=h))
+        assert page.evaluate("document.querySelector('dialog [data-act=saveSetup]').getBoundingClientRect().bottom<=innerHeight && document.querySelector('#wizard').scrollWidth<=document.querySelector('#wizard').clientWidth+1")
+    if len(sys.argv)>1:
+        page.screenshot(path=str(Path(sys.argv[1]).with_name('selection.png')))
     page.click('dialog [data-act=welcome]')
     respond()
     respond()
     assert page.evaluate('R.welcome')
     assert page.locator('nav button').count()==7
+    page.click('[data-act=commands]')
+    assert page.locator('#commandItems button[data-act^=nav]').count()==7
+    page.click('dialog [data-act=close]')
     page.click('[data-act=basic]')
     respond_basic=page.evaluate('window.command')
     plugin.window._handle(dict(event='message',data=respond_basic))
@@ -451,6 +465,13 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
             if len(sys.argv)>1:
                 page.screenshot(animations='disabled',path=str(Path(sys.argv[1]).with_name(f'qa-{language}{index}.png')))
             assert page.evaluate("!/(NaN|Infinity|undefined)/.test(document.querySelector('section').innerText)")
+            if len(sys.argv)>1:
+                page.set_viewport_size(dict(width=900,height=680))
+                page.evaluate("window.oldTheme=cfg.theme;cfg.theme='light';render()")
+                assert page.evaluate("document.body.scrollWidth<=innerWidth")
+                page.screenshot(animations='disabled',path=str(Path(sys.argv[1]).with_name(f'light-{language}{index}.png')))
+                page.set_viewport_size(dict(width=1280,height=800))
+                page.evaluate("cfg.theme=window.oldTheme;render()")
             if index==0:
                 print('Render ms',language,page.evaluate('''() => {
                     let t=performance.now();
@@ -750,3 +771,25 @@ else:
 pl.st.db.close()
 print('Metadata requests, limits, cancellation and FLOOD_WAIT OK')
 
+# Collection settings are locked while scanning. Menu preferences stay writable.
+with tempfile.TemporaryDirectory() as tmp:
+    pl=module['GramAnalytics']()
+    pl.st=module['Store'](str(Path(tmp)/'mode.db'))
+    pl.window=None
+    from threading import Event
+    pl.tasks=queue.Queue()
+    pl.quit=Event()
+    pl.cancel=Event()
+    pl.syncing=True
+    pl.flush=lambda:None
+    errors=[]
+    pl.post=lambda **kw:errors.append(kw.get('error'))
+    job=module['FullImport'](pl,7)
+    for op in ('basic','setup'):
+        pl.tasks.put((dict(op=op,a=7,basic=True),None))
+        job.service()
+    saved=pl.st.get('basic:7') and not pl.st.get('collection:7')
+    pl.st.db.close()
+    assert errors==['busy'],errors
+    assert saved
+    print('Menu persistence and policy lock OK')

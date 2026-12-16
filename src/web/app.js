@@ -247,7 +247,7 @@ function settings(){
 let syncState=null,openMonitor=false;
 const importing=s=>s&&['dialogs','history'].includes(s.stage);
 function speedPicker(mode){
- const modes=[['auto',T('Адаптивный','Adaptive')+' · 0.5–3 s'],['eco',T('Экономный','Economy')+' · 1.5 s'],['normal',T('Стандартный','Standard')+' · 1 s'],['fast',T('Быстрый','Fast')+' · 0.7 s']];
+ const modes=[['auto',T('Адаптивный · 0,5–3 с','Adaptive · 0.5–3 s')],['eco',T('Экономный · 1,5 с','Economy · 1.5 s')],['normal',T('Стандартный · 1 с','Standard · 1 s')],['fast',T('Быстрый · 0,7 с','Fast · 0.7 s')]];
  for(let n=1;n<=10;n++)modes.push(['custom-'+n,T('Свой интервал · ','Custom delay · ')+n+T(' с',' s')]);
  return `<label class="between">${T('Скорость импорта','Import speed')}<select id="speedMode">${modes.map(([v,n])=>opt(v,n,mode)).join('')}</select></label>`
 }
@@ -313,7 +313,7 @@ function render(){
  if(!privacy&&!c&&page===0&&(D.total||R.hasCursor)&&R.inbox?.seenVersion!==releaseVersion)
   html+=panel(T('Что нового · ','What’s new · ')+releaseVersion,releaseContent()+btn('releaseSeen',T('Понятно','Got it')));
  if(!privacy&&page===0&&!c&&!R.welcome&&!D.total&&!R.hasCursor)html+=welcomePanel();
- if(!privacy&&page===0&&!c&&!['dialogs','history'].includes(syncState?.stage))html+='<article class="between" style="margin-bottom:14px"><div class="grow"><b>'+T('Сбор · ','Collection · ')+modeLabel(R.collectionMode.mode)+'</b><p class="muted">'+T('Чтобы увидеть прошлые сообщения, импортируйте историю.','Import your history to include older messages.')+'</p></div>'+btn('full',(R.hasCursor?T('Продолжить импорт','Resume import'):T('Загрузить историю','Load history')),'database')+'</article>';
+ if(!privacy&&page===0&&!c&&!['dialogs','history'].includes(syncState?.stage))html+='<article class="between" style="margin-bottom:14px"><div class="grow"><b>'+T('Сбор · ','Collection · ')+modeLabel(R.collectionMode.mode)+'</b><p class="muted">'+(R.collectionMode.depth==='new'?T('Только новые сообщения','New messages only'):R.collectionMode.depth==='range'?esc(R.collectionMode.lo+' — '+R.collectionMode.hi):T('Вся доступная история','All available history'))+'</p></div>'+btn(R.collectionMode.depth==='new'?'setup':'full',R.collectionMode.depth==='new'?T('Настроить','Configure'):(R.hasCursor?T('Продолжить импорт','Resume import'):T('Загрузить историю','Load history')),'database')+'</article>';
  if(!c&&[0,2,3].includes(page))html+=favorites();
  if(page===7&&!c)html+=reportMenu();
  if(page===14&&!c)html+=rewindControls()+memories();
@@ -351,8 +351,8 @@ function run(action){
  if(action==='setup'){if(importing(syncState))notify(errorText('busy'));else setupDialog();return}
  if(action==='basic'){
   if(pendingView)return;
-  R.basic=!R.basic;msg('basic',{basic:R.basic});
-  if(R.basic&&!basicPages.includes(page)){page=0;reset();load()}else shell();
+  R.basic=!R.basic;if(R.basic)clearTrail();msg('basic',{basic:R.basic});
+  if(R.basic&&!basicPages.includes(page)){page=0;reset();load()}else{shell();trailReady()}
   return
  }
  if(action==='releaseOpen'){modal('Gram Analytics '+releaseVersion,releaseContent(),btn('close',T('Закрыть','Close')));return}
@@ -417,7 +417,7 @@ function run(action){
  if(action==='refresh'||action==='back'){if(action==='back'){c='';slide=0}load(action==='refresh');return}
  if(action==='open'){openChat(c);return}
  if(action==='export'){modal(T('Экспорт за период','Period export'),(c?T('Открытый чат','Current chat'):groupFilter()?T('Выбранная категория','Selected category'):effectiveScope()?kind(effectiveScope()):T('Все чаты','All chats'))+' · '+(privacy?T('Без имён и ID. Точные даты и показатели сохраняются.','Names and IDs removed. Exact dates and counts remain.'):T('В CSV и JSON попадут имена и ID. Чтобы скрыть их, включите режим приватности перед экспортом.','CSV and JSON include names and IDs. Turn on privacy mode before exporting to remove them.')),btn('json','JSON')+btn('csv','CSV'));return}
- if(action==='import'){if(R.collectionMode.depth==='new'){setupDialog();return}modal(T('Импорт истории','Import history'),`<p>${T('Для импорта из Telegram откройте нужный аккаунт и подключитесь к сети. Для файла JSON проверьте ID владельца. Выберите чаты из списка. Повторные сообщения не увеличат счётчик.','For Telegram, switch to the account you want to import and connect to the internet. For JSON, check the owner ID. Choose chats from the list. Duplicate messages count once.')}</p><p class="muted">${a} · ${dates().lo?dateStr(dates().lo):'2013'} — ${dateStr(dates().hi)}</p>`,btn('full',T('Сбор · ','Collection · ')+modeLabel(R.collectionMode.mode),'database')+btn('archive','Telegram Desktop JSON')+btn('dialogs','Telegram'));return}
+ if(action==='import'){if(importing(syncState)){if(syncState.a===a)syncInfo();else notify(errorText('busy'));return}if(R.collectionMode.depth==='new'){setupDialog();return}modal(T('Импорт истории','Import history'),`<p>${T('Для импорта из Telegram откройте нужный аккаунт и подключитесь к сети. Для файла JSON проверьте ID владельца. Выберите чаты из списка. Повторные сообщения не увеличат счётчик.','For Telegram, switch to the account you want to import and connect to the internet. For JSON, check the owner ID. Choose chats from the list. Duplicate messages count once.')}</p><p class="muted">${a} · ${dates().lo?dateStr(dates().lo):'2013'} — ${dateStr(dates().hi)}</p>`,btn('full',T('Сбор · ','Collection · ')+modeLabel(R.collectionMode.mode),'database')+btn('archive','Telegram Desktop JSON')+btn('dialogs','Telegram'));return}
  if(action==='save'){
  let next={collectHidden:!!selected('collectHidden').length,theme:$('#theme').value,lang:$('#lang').value,pause:!!selected('pause').length,hide:selected('hide'),skip:selected('skip'),exclude:[...cfg.exclude.filter(code=>!R.chats.some(x=>x[0]===code)),...selected('exclude')],days:Number($('#days').value)};
  if(next.days&&(!cfg.days||next.days<cfg.days)){window.pending=next;modal(T('Удалить старые события выбранного аккаунта?','Delete older events for this account?'),next.days+T(' дней',' days'),btn('yes-settings',T('Подтвердить','Confirm')));return}

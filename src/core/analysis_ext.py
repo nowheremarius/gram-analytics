@@ -281,7 +281,11 @@ def view_snapshot(st,q,cache):
             st.pulse=[[inc,sent,len(chats)] for inc,sent,chats in counts]
             st.pulse_key=token
         extras['pulse']=st.pulse
-    quality=coverage(st,a,code,scope,cfg)
+    owner=':'+str(a)
+    prefs={k.split(':')[0]:json.loads(v) for k,v in db.execute(
+        'select k,v from kv where k in (?,?,?)',tuple(k+owner for k in ('collection','basic','welcome')))}
+    setup=prefs.get('collection')
+    quality=coverage(st,a,code,scope,cfg,setup or {})
     info=diagnostics(st,a,q.get('verify',False)) if page=='Diagnostics' else None
     if info:
         info.update(rebuilt=getattr(st,'rebuilt',0),hits=getattr(st,'hits',0),cache=len(cache),fragments=len(getattr(st,'fragments',{})))
@@ -303,12 +307,15 @@ def view_snapshot(st,q,cache):
         details=parts['metadata']
     templates=st.get('templates:'+str(a),[]) if page=='Reports' and not q.get('private') else []
     metaResume=bool(code and not q.get('private') and st.get(metadata_key(a,code,lo,hi)))
-    setup=st.get('collection:'+str(a),None)
-    existing=bool(st.get('welcome:'+str(a),False) or db.execute('select 1 from chat where a=? limit 1',(a,)).fetchone() or db.execute("select 1 from kv where k in (?,?) or k glob ? limit 1",('filters:'+str(a),'appearance:'+str(a),'full:'+str(a)+':*')).fetchone())
-    return dict(firstSetup=not existing and not setup,basic=st.get('basic:'+str(a),not existing),collectionMode=collection({}) if q.get('private') else setup or collection({}),metaResume=metaResume,templates=templates,details=details,groups=[] if q.get('private') else st.get('groups:'+str(a),[]),inbox=st.get('inbox:'+str(a),dict(items=[])),welcome=st.get('welcome:'+str(a),False),
+    has_cursor=bool(db.execute('select 1 from kv where k glob ? or k glob ? limit 1',
+                               ('full'+owner+':*','slice'+owner+':*')).fetchone())
+    existing=bool(setup or prefs.get('welcome') or has_cursor or rev or
+                  db.execute('select 1 from chat where a=? limit 1',(a,)).fetchone() or
+                  db.execute('select 1 from kv where k in (?,?)',('filters'+owner,'appearance'+owner)).fetchone())
+    return dict(firstSetup=not existing and not setup,basic=prefs.get('basic',not existing),collectionMode=collection({}) if q.get('private') else setup or collection({}),metaResume=metaResume,templates=templates,details=details,groups=[] if q.get('private') else st.get('groups:'+str(a),[]),inbox=st.get('inbox:'+str(a),dict(items=[])),welcome=prefs.get('welcome',False),
                 navigation=st.get('navigation:'+str(a)),layout=st.get('layout:'+str(a)),lexicon=lexicon,model=model,policy=policy,attention=attention(data['rows']) if page=='DNA' else None,journal=extras,health=info,quality=quality,data=data,extra={k:parts[k] for k in wanted if k in parts},a=a,accounts=accounts,
                 cfg=cfg,pins=st.get('pins:'+str(a),[]),style=st.get('appearance:'+str(a),st.get('appearance',{})),stamp=int(cached*1000),mode=st.get('importSpeed:'+str(a),st.get('importSpeed','auto')),
-                hasCursor=bool(db.execute("select 1 from kv where k like ? limit 1",('full:'+str(a)+':%',)).fetchone()),
+                hasCursor=has_cursor,
                 chats=list(db.execute('select c,cat,name from chat where a=? order by name',(a,))) if page=='Settings' else [],
                 legacy=list(db.execute('select d,slot,inc,sent,attempts from legacy order by d desc')) if page=='Settings' else [])
 

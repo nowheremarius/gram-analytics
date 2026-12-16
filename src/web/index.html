@@ -159,6 +159,9 @@ nav .navHeading svg{width:13px;height:13px}
 #trail button{flex:1;min-width:0;padding:4px;border:0;color:var(--muted)}
 #trail button:disabled{opacity:.32}
 header,header .row,header .actions{flex-wrap:wrap}
+#wizard{max-height:calc(100dvh - 205px);overflow-y:auto;overscroll-behavior:contain;padding:2px 8px 4px 2px}
+#wizard + .actions{border-top:1px solid var(--line);padding-top:12px;flex-wrap:wrap}
+#wSelect>label:has(input:not([type=checkbox])){display:flex;justify-content:space-between;margin:9px 0}
 #wizard input:not([type=checkbox]){max-width:100%}
 #wSelect label{display:inline-flex;align-items:center;gap:5px;margin:5px;flex-wrap:wrap}
 #wizard [hidden]{display:none}

@@ -7,7 +7,7 @@ def valid_cursor(row):
             (row[0]<row[1]<=row[2] if row[1] else row[2]==0))
 
 
-def coverage(st,a,code,scope,filters):
+def coverage(st,a,code,scope,filters,selection=None):
     prefix='full:'+str(a)+':'
     counts=dict(saved=0,pending=0,invalid=0,missing=0)
     peers={c for c,cat in st.db.execute('select c,cat from chat where a=?',(a,))
@@ -30,7 +30,8 @@ def coverage(st,a,code,scope,filters):
     counts['missing']=len(peers)
     last=st.get('complete:'+str(a),0)
     state='partial'
-    selection=st.get('collection:'+str(a),{})
+    if selection is None:
+        selection=st.get('collection:'+str(a),{})
     if selection.get('mode','full')=='full' and selection.get('depth','all')=='all' and last and not st.get('incomplete:'+str(a)) and counts['saved'] and not any(counts[k] for k in ('missing','pending','invalid')) and not filters['days']:
         state='stale' if time.time()-last>86400 else 'complete'
     return dict(counts,last=last,state=state)

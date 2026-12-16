@@ -14,6 +14,12 @@ Reply time uses the last message before a change of speaker within a conversatio
 
 Время ответа отсчитывается от последнего сообщения перед сменой автора в разговоре. Интервалы можно изменить в настройках. Friendship Score использует доступные показатели переписки и выбранные веса. Для расчёта нужны шесть активных дней с промежутком не меньше 60 дней между первым и последним. Каждая точка графика учитывает сообщения до соответствующей даты. Судить о близости или доверии по этому индексу нельзя.
 
+## Охват и прогноз
+
+Начало статистики за всё время зависит от фильтров. История группы может начинаться до вашего вступления. В персональном режиме плагин отбирает ваши сообщения из полученных страниц истории групп. Без входящих сообщений нельзя оценить участие остальных собеседников.
+
+Скорость рассчитывается за последние три минуты после возобновления. Для прогноза нужны известный остаток и хотя бы шесть замеров за 15 секунд или дольше. При паузах и сетевых ограничениях прогноз скрывается.
+
 ## Coverage and timing
 
 All time begins with the first matching local message. Group history may predate membership. A custom period keeps its selected start even on empty days. Dates use the local time zone. Personal mode filters downloaded group pages locally. Missing incoming messages change reply times and participation counts.

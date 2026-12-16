@@ -6,6 +6,7 @@
 - Kept separate history checkpoints for restricted group and date scans.
 - Made all-time dates follow the current selection and hid uncertain import estimates.
 - Removed a repeated message count during import startup and coalesced progress updates.
+- Kept the setup buttons visible in smaller windows and saved menu changes during imports.
 - Changed export filenames to avoid collisions between rapid exports.
 
 ## 2.0.0-beta.1

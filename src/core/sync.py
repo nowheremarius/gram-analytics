@@ -175,7 +175,7 @@ class FullImport:
             except Empty:
                 task=None
             if task:
-                if task[0]['op'] in ('style','flood','pin','png','pdf','entry','rules','model','dashboard','inbox','groupEdit','eras','navigation','template'):
+                if task[0]['op'] in ('basic','style','flood','pin','png','pdf','entry','rules','model','dashboard','inbox','groupEdit','eras','navigation','template'):
                     try:
                         p.handle(*task)
                     except Exception as exc:
@@ -223,6 +223,8 @@ class FullImport:
                 self.service()
                 wait=max(self.store.get('wait',0),self.store.get('floodUntil',0))-time.time()
             if self.status['wait']:
+                self.resume_at=time.perf_counter()
+                self.samples.append((self.resume_at,self.status['scanned']))
                 self.show(wait=0,limited=False,retrying=False)
             q=Queue()
             def ask(q=q):

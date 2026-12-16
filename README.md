@@ -28,7 +28,7 @@ All time starts with the first matching message, which may predate your membersh
 
 ## Compatibility
 
-Targets Windows with MawGram Desktop, its exteraGram-compatible plugin engine and WebView2. The minimum client version is unknown. Tests use Python 3.12 and a simulated transport in Edge. See [architecture](docs/architecture.md).
+Targets Windows with MawGram Desktop, its exteraGram-compatible plugin engine and WebView2. No minimum client version is established. Use a separate profile for beta testing. See [architecture](docs/architecture.md).
 
 ## Storage
 

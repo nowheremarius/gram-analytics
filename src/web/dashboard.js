@@ -57,7 +57,7 @@ function commands(){
  const input=$('#commandQuery');
  input.oninput=()=>{
   const matches=n=>n.toLowerCase().includes(input.value.toLowerCase());
-  $('#commandItems').innerHTML=pages.map((_,i)=>matches(title(i))?btn('nav'+i,title(i),navIcons[i]):'').join('')+
+  $('#commandItems').innerHTML=pages.map((_,i)=>(!R.basic||basicPages.includes(i))&&matches(title(i))?btn('nav'+i,title(i),navIcons[i]):'').join('')+
   D.rows.filter(r=>matches(r.name)).slice(0,40).map(r=>'<button data-id="'+r.c+'">'+esc(r.name)+'</button>').join('');
  };
  input.oninput();input.focus();
