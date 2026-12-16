@@ -1,0 +1,23 @@
+name: Check local plugin
+on:
+  workflow_dispatch:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -B build.py
+      - run: python -B -m unittest
+      - run: for file in *.js; do node --check "$file" || exit 1; done
+      - run: sha256sum "../Gram Analytics 2.0.0-beta.1.plugin"

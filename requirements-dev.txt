@@ -1,0 +1,2 @@
+# Optional Edge integration suite only
+playwright==1.66.0
