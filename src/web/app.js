@@ -516,6 +516,7 @@ function reply(r){
  if(r.choices){choices=r.choices;source=r.source;if(choices.length)choose();else notify(T('Нет доступных чатов','No available chats'));return}
  if(r.done){notify(r.path||(r.cancelled?T('Остановлено','Stopped'):r.added!=null?T('Добавлено ','Added ')+fmt(r.added):T('Готово','Done')));if(!r.path||r.refreshHealth)load(!r.localSave);return}
  if(photoOwner!==r.a){photos.clear();availablePhotos.clear();lastWanted='';photoOwner=null}
+ if(R&&(R.a!==r.a||cfg.lang!==r.cfg.lang)){clearTimeout(timer);$('#toast').hidden=true;$('#toast').textContent=''}
  R=r;D=r.data;a=r.a;cfg=r.cfg;skin={...r.style};
  if(r.basic&&!basicPages.includes(page)){page=0;reset();load();return}
  render();trailReady();

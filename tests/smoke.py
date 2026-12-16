@@ -452,11 +452,14 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
     for language in ('ru','en'):
         page.click('[data-act=nav8]')
         respond()
+        old_language=page.evaluate('cfg.lang')
         page.select_option('#lang',language)
         page.click('[data-act=save]')
         respond()
         respond()
         assert page.evaluate('cfg.lang')==language
+        if language!=old_language:
+            assert page.locator('#toast').is_hidden() and not page.locator('#toast').text_content()
         for index in range(22):
             page.click(f'[data-act=nav{index}]')
             respond()
