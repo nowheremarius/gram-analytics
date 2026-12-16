@@ -1,5 +1,6 @@
 name: Check local plugin
 on:
+  push:
   workflow_dispatch:
   pull_request:
 permissions:
@@ -17,7 +18,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: python -m compileall -q src tests build.py
       - run: python -B build.py
       - run: python -B -m unittest
-      - run: for file in *.js; do node --check "$file" || exit 1; done
-      - run: sha256sum "../Gram Analytics 2.0.0-beta.1.plugin"
+      - run: for file in src/web/*.js; do node --check "$file" || exit 1; done
+      - run: sha256sum "../Gram Analytics 2.0.0-beta.2.plugin"

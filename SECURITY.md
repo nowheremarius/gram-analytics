@@ -4,4 +4,4 @@ Do not post private data or exploit details in public issues. Use GitHub private
 
 Include the plugin version, platform, impact and steps using synthetic data. Omit database files, exported conversations, credentials, IDs and crash dumps.
 
-The plugin relies on the MawGram SDK, its embedded Python runtime and WebView2. Local data and backups are unencrypted. See [PRIVACY.md](PRIVACY.md).
+The plugin relies on the desktop plugin engine, its exteraGram compatibility layer and WebView2. Local data and backups are unencrypted. See [PRIVACY.md](PRIVACY.md).

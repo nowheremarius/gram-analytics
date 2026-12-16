@@ -1,51 +1,43 @@
 # Gram Analytics
 
-[English](README.en.md)
+English · [Русский](README.ru.md)
 
-Gram Analytics показывает статистику переписки в MawGram Desktop. Выберите аккаунт, чат и период, чтобы посмотреть число сообщений, активность по дням или время ответа. Статистика хранится на компьютере в SQLite.
+Gram Analytics 2.0.0-beta.2 is a local Telegram analytics plugin for MawGram Desktop. Explore how your conversations change over time and turn selected periods into reports.
 
-Версия 2.0.0-beta.1 предназначена для тестирования. Проверка в самом MawGram ещё предстоит.
+![Overview with synthetic conversations](screenshots/overview-en.png)
 
-![Обзор на синтетических данных](screens/overview-ru.png)
+## Features
 
-[Активность по часам](screens/activity-ru.png) · [Календарь](screens/calendar-ru.png)
+- Compare private chats, groups and channels. Explore [hourly activity](screenshots/activity-en.png), the [calendar](screenshots/calendar-en.png), voice messages and media.
+- Follow reply times, conversation starters and changes in your contact list. Friendship Score describes messaging patterns only.
+- Create Wrapped cards and multi-page PDF reports. Export tables as CSV or JSON.
 
-## Что можно посмотреть
+## Installation
 
-- Динамику переписки, исходящие и входящие сообщения, медиа и длительность голосовых сообщений.
-- Активность в личных чатах и группах. Если Telegram передал сведения об авторах, доступны рейтинги по ID.
-- Реакции и стикеры по доступным данным. Для старых сообщений есть отдельная дозагрузка.
-- Историю общения по месяцам и годовщины. Экспериментальный Friendship Score описывает ритм переписки. Он выключен по умолчанию.
-- Отчёты за выбранный период. Таблицы выгружаются в CSV и JSON, карточки в PNG, подборки страниц в PDF.
+Compare the plugin’s SHA-256 with SHA256SUMS.txt. In Plugins, choose Install, review the scan and enable Gram Analytics. For upgrades, keep a backup and choose Update. See [installation and rollback](docs/installation.md).
 
-## Установка
+## First launch
 
-Нужны Windows, MawGram Desktop с поддержкой плагинов Python и WebView2 Runtime. В обычном Telegram Desktop плагин не работает. Версии компонентов и границы проверки приведены в [COMPATIBILITY.md](COMPATIBILITY.md).
+Select an account, language, theme, menu and import speed. Reopen the wizard from Settings. The toolbar switches between basic and advanced menus without changing collection.
 
-1. Сверьте SHA-256 файла `Gram Analytics 2.0.0-beta.1.plugin` с контрольной суммой из комплекта.
-2. В отдельном тестовом профиле MawGram откройте Plugins → Install. Выберите файл, ознакомьтесь с результатом проверки и включите плагин.
-3. Откройте Gram Analytics в боковом меню. В настройках проверьте аккаунт, срок хранения и исключения.
+## Import
 
-## Первый импорт
+Start history import separately. Full covers available conversations including archived chats. Personal keeps private conversations and your own group messages, skipping channels. Group filtering happens locally. Selective lets you choose chats, categories and extra metadata. Choose all time, a fixed range or new messages only. The range also applies to incoming events. Switching modes retains existing data.
 
-Если нужны только новые сообщения, импорт можно пропустить. Чтобы добавить старые, в разделе «Обзор» нажмите «Загрузить историю». Полный импорт запрашивает доступные диалоги, включая архив. Начните с адаптивной скорости. Окно статистики можно свернуть, пока MawGram открыт.
+All time starts with the first matching message, which may predate your membership in a group. Missing history affects [calculations](docs/methods.md).
 
-После остановки нажмите «Продолжить импорт». Плагин использует сохранённые позиции. В разделе «Диагностика» видны незавершённые чаты.
+## Compatibility
 
-Для дозагрузки откройте карточку чата, выберите период и нажмите «Дозагрузить метаданные». За один запуск можно проверить до 100, 500 или 1 000 сообщений. Чтобы продолжить, выберите тот же интервал дат. Основной импорт имеет отдельные позиции.
+Targets Windows with MawGram Desktop, its exteraGram-compatible plugin engine and WebView2. The minimum client version is unknown. Tests use Python 3.12 and a simulated transport in Edge. See [architecture](docs/architecture.md).
 
-## Обновление и резервная копия
+## Storage
 
-До обновления сохраните прежний пакет и сделайте копию SQLite в разделе «Диагностика». Дождитесь окончания записи и выберите Update в MawGram. Удалять прежний плагин не нужно. Архив .gram не сохраняет позиции импорта. [Порядок обновления и отката](INSTALLATION.md).
+SQLite and backups are unencrypted. Message bodies and media files are excluded from the database. Backups include all accounts. Read the [privacy notes](PRIVACY.md) before sharing reports.
 
-## Данные и ограничения
+## Build
 
-В базе есть имена, идентификаторы, время и характеристики сообщений. При просмотре переписки текст запрашивается у Telegram. Тексты сообщений в статистику не записываются. База и её копии не зашифрованы.
+Run `python -B build.py` with Python 3.12. The package appears one directory above the checkout. See [development and tests](CONTRIBUTING.md).
 
-Режим приватности заменяет имена и скрывает ID в таблицах экспорта. Даты и точные числа остаются. Перед отправкой проверьте содержимое файла. [Подробнее о хранении](PRIVACY.md).
+## License
 
-У удалённых сообщений и недоступных чатов могут отсутствовать данные. Реакции относятся к дате сообщения. Изменения после последнего запроса могут не попасть в отчёт. Первый расчёт большой базы занимает время. [Методика](METHODS.md) · [Планы](ROADMAP.md).
-
-## Лицензия
-
-Владелец пока не выбрал лицензию для кода плагина. Условия использования значков Lucide приведены в [LUCIDE-LICENSE.txt](LUCIDE-LICENSE.txt).
+[MIT](LICENSE) · [Lucide notices](LUCIDE-LICENSE.txt)

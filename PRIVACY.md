@@ -17,3 +17,5 @@ SQLite backups include all accounts. Backups and exports are unencrypted. Keep t
 Режим приватности заменяет имена и убирает ID чатов из CSV и JSON. По точным датам и числам всё ещё можно узнать человека. Проверьте файл перед отправкой.
 
 Копии SQLite содержат данные всех аккаунтов. База и выгруженные файлы не зашифрованы. Плагин оставляет три последние автоматические копии. Копии, созданные вручную, хранятся отдельно.
+
+The local database is unencrypted. Collection preferences include selected chat IDs and dates. Personal mode receives group pages from Telegram before filtering them on the device. Changing collection modes preserves existing messages. A date range also limits live collection. Review the range when you want to collect newer activity.
