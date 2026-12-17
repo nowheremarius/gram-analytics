@@ -52,7 +52,7 @@ Click Import to fetch history from Telegram. Choose Economy, Standard, Fast or A
 
 The progress bar tracks messages scanned during the current run. Completed chats have a separate counter. Duplicates and filtered messages count as scanned but do not increase the number added. When the remaining volume is unknown, the plugin shows neither a percentage nor a time estimate.
 
-All time starts with the earliest available message matching your filters. Group history may predate your membership. Telegram sometimes omits metadata. Open a chat's statistics to request missing details for specific dates.
+When you have conversations outside channels, the all-time overview excludes channel posts from before the first of those conversations. Select Channels or set a custom date range to include earlier posts. Group history may predate your membership. Telegram sometimes omits metadata. Open a chat's statistics to request missing details for specific dates.
 
 **The SQLite database and backups are unencrypted.** The plugin stores IDs, names, dates and message attributes. It keeps message bodies and media files out of the database. Privacy mode masks names, though dates and counts can still identify people. Use Diagnostics to check the database, make a backup or restore one. Restoring replaces data for all accounts. See [data handling](PRIVACY.md).
 
