@@ -53,6 +53,9 @@ class FullImport:
         self.last_commit=time.perf_counter()
         self.policy=self.store.get('collection:'+str(a),None) or collection({})
         self.unknown=set()
+        self.processed={}
+        self.server_totals={}
+        self.pending_scans=0
         self.size_at=-1e9
         self.samples=deque()
         self.remaining={}
@@ -94,11 +97,12 @@ class FullImport:
         s.update(change)
         now=time.perf_counter()
         while self.samples and self.samples[0][0]<now-3600:
-            self.samples.popleft()
-        left=sum(self.remaining.values())
-        ready=not self.unknown and not self.active_codes.difference(self.remaining) and not s['failed'] and not s['partial']
-        rate,eta=forecast(self.samples,now,s['scanned'],self.resume_at,left,ready)
-        if now-self.size_at>15:
+            self.hour_base=self.samples.popleft()[1]
+        pending=self.pending_scans+(len(self.deferred[1]) if self.deferred else 0)
+        s.update(import_progress(s,self.remaining,self.unknown,self.active_codes,pending))
+        left=s['remaining']
+        rate,eta=forecast(self.samples,now,s['scanned'],self.resume_at,left,bool(left))
+        if now-self.size_at>15 or s['stage'] in ('finished','stopped','error'):
             self.size_at=now
             s['mb']=round(self.store.db.execute('pragma page_count').fetchone()[0]*
                           self.store.db.execute('pragma page_size').fetchone()[0]/1048576,1)
@@ -108,13 +112,15 @@ class FullImport:
         if not busy:
             s.update(wait=0,elapsed=0,paused=False,limited=False)
         s.update(interval=round(self.delay,2),mode=self.mode,paused=busy and self.paused,
-                 rate=round(rate,1),hour=s['scanned']-self.samples[0][1] if self.samples else 0,
-                 estimate=sum(self.counts.values()),known=len(self.counts),pending=len(self.rows),
+                 rate=round(rate,1),hour=s['scanned']-getattr(self,'hour_base',0),
+                 known=len(self.counts),
                  eta=eta if rate else None)
         update=dict(s)
-        if self.dialogs and s['stage']!='dialogs' and (not busy or (self.breakdown is None and len(self.counts)==len(self.dialogs))):
-            self.breakdown=sorted(((self.dialogs[k][0][2] or k,v) for k,v in self.counts.items()),key=lambda x:-x[1])
-            update['counts']=self.breakdown
+        if self.dialogs and s['stage']!='dialogs' and (not busy or len(self.counts)==len(self.dialogs) or self.breakdown):
+            previous=self.breakdown
+            self.breakdown=sorted(((self.dialogs[k][0][2] or k,v) for k,v in self.counts.items() if v),key=lambda x:-x[1])
+            if previous!=self.breakdown:
+                update['counts']=self.breakdown
         if s['stage'] in ('finished','stopped','error') and 'stage' in change:
             category='partial' if s['stage']=='finished' and (s['failed'] or s['partial']) else s['stage']
             self.store.notice(self.a,category,s['added'])
@@ -128,6 +134,7 @@ class FullImport:
         if getattr(self.p,'quit',None) and self.p.quit.is_set():
             self.store.db.set_progress_handler(None,0)
         self.status['added']+=self.store.add(self.rows,checkpoints=self.positions)
+        self.pending_scans=0
         self.rows.clear()
         self.positions.clear()
         self.last_commit=time.perf_counter()
@@ -135,9 +142,10 @@ class FullImport:
     def consume(self):
         if self.deferred:
             meta,messages,key,cursor=self.deferred
-            self.deferred=None
             batch=[history_event(self.a,meta,m,self.a in getattr(self.p,'text_accounts',())) for m in messages if getattr(m,'date',0)]
             self.rows.extend(row for row in batch if collected(self.policy,row,True))
+            self.deferred=None
+            self.pending_scans+=len(messages)
             self.positions[key]=cursor
         cap={'eco':300,'normal':800,'fast':1500}.get(self.mode,500 if self.delay>1 else 1000)
         if getattr(self.p,'reading',False):
@@ -355,7 +363,7 @@ class FullImport:
                 self.show(lastError='checkpoint')
                 continue
             high,offset,target=checkpoint
-            self.counts[code]=self.local.get(code,0)
+            self.counts[code]=0
             if not offset and high>0 and high>=top:
                 self.status['complete']+=1
                 continue
@@ -383,17 +391,28 @@ class FullImport:
             self.samples.append((time.perf_counter(),self.status['scanned']))
             count=getattr(res,'count',None)
             absolute=getattr(res,'offset_id_offset',None)
-            local=self.local.get(code,0)
-            if count is None or (offset and absolute is None and code not in self.remaining) or self.policy['depth']=='range':
+            checked=self.processed.get(code,0)
+            self.processed[code]=checked+len(messages)
+            # Server offsets already include pages scanned before this run.
+            # A local row count cannot stand in for an offset after filtering.
+            left=None
+            if (self.policy['depth']!='range' and not high and type(count) is int
+                    and count>=0 and not getattr(res,'inexact',False)):
+                if type(absolute) is int and 0<=absolute<=count and (not offset or absolute>0):
+                    left=count-absolute
+                elif not offset:
+                    left=count
+                elif code not in self.unknown and code in self.remaining:
+                    # Without a fresh offset, a changed total invalidates the previous estimate.
+                    if self.server_totals.get(code)==count:
+                        left=self.remaining[code]
+                self.server_totals[code]=count
+            self.remaining[code]=max(0,(left or 0)-len(messages))
+            if left is None or left<len(messages):
                 self.unknown.add(code)
-            if code not in self.remaining:
-                covered=absolute if absolute is not None else (local if offset or high else 0)
-                total=count if count is not None else covered+len(messages)
-                self.remaining[code]=max(0,total-covered)
-                self.counts[code]=max(local,total,local+len(messages) if high and not offset and count is None else 0)
-            if count is not None and absolute is not None:
-                self.remaining[code]=max(0,count-absolute)
-            self.remaining[code]=max(0,self.remaining[code]-len(messages))
+            else:
+                self.unknown.discard(code)
+                self.counts[code]=self.processed[code]+self.remaining[code]
             ids=[m.id for m in messages if m.id>0]
             nxt=min(ids,default=0)
             if offset and nxt and nxt>=offset:
@@ -417,7 +436,9 @@ class FullImport:
                 self.status['complete']+=1
                 self.unknown.discard(code)
                 self.remaining[code]=0
-                self.counts[code]=max(local,self.counts.get(code,0))
+                self.counts[code]=self.processed[code]
+            if code in self.unknown or code not in self.remaining:
+                self.counts.pop(code,None)
             self.consume()
             self.deferred=(meta,messages,key,cursor)
             if not pending or time.time()>=self.next_notice:

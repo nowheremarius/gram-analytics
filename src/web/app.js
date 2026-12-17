@@ -253,7 +253,7 @@ function speedPicker(mode){
 }
 function importStage(s){
  if(s.paused)return T('На паузе','Paused');
- return {dialogs:T('Поиск диалогов','Finding chats'),history:T('Импорт всей истории','Importing history'),finished:s.failed||s.partial?T('Импорт завершён с пропусками','Import finished with gaps'):T('Импорт завершён','Import complete'),stopped:T('Импорт остановлен','Import stopped'),error:T('Прервано','Interrupted')}[s.stage]
+ return {dialogs:T('Поиск диалогов','Finding chats'),history:T('Проверяем сообщения','Scanning messages'),finished:s.failed||s.partial?T('Импорт завершён с пропусками','Import finished with gaps'):T('Импорт завершён','Import complete'),stopped:T('Импорт остановлен','Import stopped'),error:T('Прервано','Interrupted')}[s.stage]
 }
 function duration(n){
  if(!n)return '—';
@@ -263,8 +263,10 @@ function waitText(s){
  return s.wait?(s.limited?'FLOOD_WAIT':s.retrying?T('Повтор запроса','Retry'):T('Ожидание','Waiting'))+' · '+duration(s.wait):s.elapsed?T('Ждём ответ ','Waiting ')+duration(s.elapsed):''
 }
 function meter(s){
- let pc=s.stage==='dialogs'||!s.total?0:100*s.complete/s.total;
- return `<div class="between"><b>${fmt(s.complete)} / ${fmt(s.total)} ${pluralChat(s.total)}</b><b>${s.stage==='dialogs'?'…':fmt(pc)+'%'}</b></div><div class="importTrack"><div style="width:${pc}%"></div></div>`
+ const pc=s.percent;
+ const summary=pc==null?T('Нет оценки','No estimate'):fmt(pc)+'%';
+ return `<div class="between"><b>${T('Прогресс за этот запуск','Progress this run')}</b><b id="scanPercent">${summary}</b></div>${pc==null?'':'<div class="importTrack"><div style="width:'+pc+'%"></div></div>'}<div class="between" style="margin:8px 0"><small>${T('Завершено чатов','Chats completed')}</small><b>${fmt(s.complete)} / ${fmt(s.total)}</b></div>`
+
 }
 let syncFrame=0;
 function statusBar(){
@@ -284,15 +286,18 @@ function paintSync(){
  if(s.partial)details.push(T('Список может быть неполным','Dialog list may be incomplete'));
  if(s.reason||s.lastError)details.push(errorText(s.reason||s.lastError));
  if(s.retries)details.push(T('Повторов · ','Retries · ')+s.retries);
- let known=s.known===s.total&&s.total&&s.stage!=='dialogs';
- $('#syncMetrics').innerHTML=`<div class="between"><b>${importStage(s)}</b><small>${esc(s.a)}</small></div>${meter(s)}<div class="syncTiles">`+
- metric(T('В базе до импорта','Before import'),fmt(s.saved))+metric(T('Добавлено за этот запуск','Added this run'),'+'+fmt(s.added))+
+ const estimate=n=>n==null?'—':fmt(n);
+ if(s.pending)details.push(T('В обработке · ','Processing · ')+fmt(s.pending));
+ $('#syncMetrics').innerHTML=`<div class="between"><b>${importStage(s)}</b><small>${T('Аккаунт ','Account ')+esc(s.a)}</small></div>${meter(s)}<div class="syncTiles">`+
+ metric(T('В базе до запуска','Stored before import'),estimate(s.saved))+metric(T('Добавлено за этот запуск','Added this run'),'+'+fmt(s.added))+
  metric(T('Проверено за запуск','Scanned this run'),fmt(s.scanned))+metric(T('Проверено за последний час','Checked in the past hour'),fmt(s.hour))+
  metric(T('Скорость за 3 минуты','Rate over 3 minutes'),fmt(s.rate)+T(' сообщ./с',' msg/s'))+metric(T('Осталось примерно','Estimated time left'),s.eta?'≈ '+duration(s.eta):busy?T('Недостаточно данных','Not enough data'):'—')+
- metric(T('Всего сообщений ≈','Est. messages'),known?fmt(s.estimate):T('Оценка ','Counting ')+s.known+' / '+s.total)+metric(T('Размер базы','Database size'),fmt(s.mb)+T(' МиБ',' MiB'))+
+ metric(T('Пропущено за запуск','Skipped this run'),fmt(s.skipped??0))+metric(T('Осталось проверить ≈','Left to scan ≈'),estimate(s.remaining))+
+ metric(T('Всего к проверке ≈','Run total ≈'),estimate(s.estimate))+metric(T('Размер базы','Database size'),fmt(s.mb)+T(' МиБ',' MiB'))+
  '</div><p class="muted">'+esc([waitText(s)||T('Интервал ','Interval ')+fmt(s.interval)+T(' с',' s'),...details].join(' · '))+'</p>';
  const list=$('#countList');
- if(list&&s.counts&&list.snapshot!==s.counts){
+ if(list)list.hidden=!s.counts?.length;
+ if(list&&s.counts?.length&&list.snapshot!==s.counts){
   list.snapshot=s.counts;
   list.hidden=false;
   list.querySelector('div').innerHTML=s.counts.map(([n,v])=>line(n,'≈ '+fmt(v))).join('')
@@ -301,7 +306,7 @@ function paintSync(){
  $('#syncActions').innerHTML=(busy?btn('pauseSync',s.paused?T('Продолжить','Resume'):T('Пауза','Pause'))+btn('stopSync',T('Остановить','Stop')):'')+btn('close',busy?T('Свернуть','Minimize'):T('Закрыть','Close'),'','primary')
 }
 function syncInfo(){
- modal(T('Импорт истории','History import'),'<div id="syncMetrics"></div><details hidden id="countList"><summary>'+T('Оценка по чатам','Estimated counts by chat')+'</summary><div style="max-height:160px;overflow:auto"></div></details>'+speedPicker(syncState.mode)+'<div class="actions" id="syncActions"></div>');
+ modal(T('Импорт истории','History import'),'<div id="syncMetrics"></div><details hidden id="countList"><summary>'+T('Оценка по чатам за этот запуск','Run estimates by chat')+'</summary><div style="max-height:160px;overflow:auto"></div></details>'+speedPicker(syncState.mode)+'<div class="actions" id="syncActions"></div>');
  paintSync()
 }
 function render(){

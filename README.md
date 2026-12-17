@@ -1,43 +1,69 @@
 # Gram Analytics
 
-English · [Русский](README.ru.md)
+Плагин для MawGram Desktop, который собирает статистику переписок в Telegram на вашем компьютере. Можно открыть один диалог, сравнить два лета или посмотреть, как за несколько лет изменился круг общения.
 
-Gram Analytics 2.0.0-beta.2 is a local Telegram analytics plugin for MawGram Desktop. Explore how your conversations change over time and turn selected periods into reports.
+Русский · [English](README.en.md)
 
-![Overview with synthetic conversations](screenshots/overview-en.png)
+![Обзор с графиком входящих и исходящих сообщений на тестовых данных](screenshots/overview-ru.png)
 
-## Features
+## Что можно посмотреть
 
-- Compare private chats, groups and channels. Explore [hourly activity](screenshots/activity-en.png), the [calendar](screenshots/calendar-en.png), voice messages and media.
-- Follow reply times, conversation starters and changes in your contact list. Friendship Score describes messaging patterns only.
-- Create Wrapped cards and multi-page PDF reports. Export tables as CSV or JSON.
+**Сводка по аккаунту.** На странице «Обзор» выберите карточки и расставьте их в удобном порядке. В разделе «Сейчас» видны сообщения за текущий час, сегодня и с начала недели. «Сравнение» показывает разницу между двумя периодами. Если они разной длины, пригодятся средние за день.
 
-## Installation
+**Переписки.** В рейтингах контактов и чатов можно найти собеседника, закрепить его и открыть статистику диалога. Соберите друзей или коллег в свою категорию и примените её как фильтр. Личные сообщения, группы, каналы, боты и «Избранное» можно посмотреть по отдельности. В группах есть рейтинг авторов по ID, если Telegram передал эти сведения.
 
-Compare the plugin’s SHA-256 with SHA256SUMS.txt. In Plugins, choose Install, review the scan and enable Gram Analytics. For upgrades, keep a backup and choose Update. See [installation and rollback](docs/installation.md).
+**Кто пишет первым.** В разделе «Общение» видно, кто чаще начинает разговор и сколько времени обычно проходит до ответа. Длину паузы между разговорами можно настроить. «Стиль общения» (Communication DNA) показывает, какая доля исходящих приходится на трёх самых частых собеседников и сколько контактов остаётся от месяца к месяцу. На карте связей можно выбрать интересующий чат.
 
-## First launch
+В личной переписке можно включить экспериментальный Friendship Score, настроить веса показателей и посмотреть их вклад в оценку по месяцам. Индекс описывает привычки переписки. Судить по нему о близости людей нельзя. Подробнее о [расчётах](docs/methods.md).
 
-Select an account, language, theme, menu and import speed. Reopen the wizard from Settings. The toolbar switches between basic and advanced menus without changing collection.
+**Когда вы общаетесь.** На [тепловой карте](screenshots/activity-ru.png) видно, в какие часы оживают чаты в будни и выходные. В [календаре](screenshots/calendar-ru.png) можно выбрать день и оставить заметку. В «Наблюдениях» собраны особенности выбранного периода, а в «Рекордах» есть пиковые месяцы, серии активных дней и рубежи отправленных сообщений. Для доступных рубежей можно перейти к сообщению. В «Целях» отмечается прогресс и видны полученные достижения.
 
-## Import
+**Что вы отправляете.** Разделы «Сообщения» и «Медиа» показывают длину текстов, ответы, пересылки, правки и распределение вложений. Отдельно учитываются фото, видео, кружки, голосовые, аудио, документы, GIF и стикеры. Для голосовых видна длительность, для стикеров и наборов есть рейтинги по ID. Можно посмотреть реакции на свои сообщения и собственные реакции. По желанию включите локальный словарь для подсчёта слов и эмодзи из заданного списка.
 
-Start history import separately. Full covers available conversations including archived chats. Personal keeps private conversations and your own group messages, skipping channels. Group filtering happens locally. Selective lets you choose chats, categories and extra metadata. Choose all time, a fixed range or new messages only. The range also applies to incoming events. Switching modes retains existing data.
+**История аккаунта.** На хронологии можно проследить изменения в переписке, а в «Рейтинге в динамике» запустить анимацию по месяцам. «Воспоминания» (Rewind) показывают события выбранной даты в разные годы. В «Музее» собраны первые диалоги, годовщины и эпохи общения. Плагин предлагает границы эпох по активности и составу контактов. Их можно изменить вручную.
 
-All time starts with the first matching message, which may predate your membership in a group. Missing history affects [calculations](docs/methods.md).
+**Отчёты.** Выберите Telegram Wrapped за год, отчёт за свой период, Friendship Wrapped для одного собеседника или Telegram Passport. В конструкторе можно собрать страницы из сводки, рейтинга чатов, баланса сообщений и статистики медиа, затем сохранить шаблон. Карточки выгружаются в PNG, многостраничные отчёты в PDF, таблицы в CSV или JSON.
 
-## Compatibility
+## Установка
 
-Targets Windows with MawGram Desktop, its exteraGram-compatible plugin engine and WebView2. No minimum client version is established. Use a separate profile for beta testing. See [architecture](docs/architecture.md).
+1. Скачайте файл `.plugin` версии `2.0.0-beta.2` и `SHA256SUMS.txt` из [релизов](https://github.com/nowheremarius/gram-analytics/releases). [Сверьте SHA-256](docs/installation.md).
+2. В MawGram откройте **Plugins → Install**, выберите файл, проверьте результат сканирования и включите Gram Analytics.
+3. Если плагин уже установлен, сначала сделайте резервную копию в «Диагностике». Для замены пакета используйте **Update**. Удалять предыдущую версию не нужно.
 
-## Storage
+## Первый запуск
 
-SQLite and backups are unencrypted. Message bodies and media files are excluded from the database. Backups include all accounts. Read the [privacy notes](PRIVACY.md) before sharing reports.
+В мастере выберите язык, светлую или тёмную тему, акцентный цвет и параметры сбора. Мастер можно отложить и открыть снова в настройках.
 
-## Build
+Базовое меню оставляет под рукой обзор, сообщения, контакты, активность, медиа, настройки и диагностику. Переключатель вверху открывает все 22 раздела. В расширенном меню можно закреплять, скрывать и переставлять пункты. Для поиска раздела или чата нажмите `Ctrl+K`, для справки `F1`.
 
-Run `python -B build.py` with Python 3.12. The package appears one directory above the checkout. See [development and tests](CONTRIBUTING.md).
+## Импорт и хранение
 
-## License
+Сначала выберите аккаунт и решите, какие сообщения учитывать.
 
-[MIT](LICENSE) · [Lucide notices](LUCIDE-LICENSE.txt)
+| Режим | Что сохраняется |
+| --- | --- |
+| Полный | Доступная история, включая архив и сообщения других участников групп. |
+| Персональный | Личные переписки целиком, в группах только ваши сообщения. Каналы пропускаются. Страницы групп фильтруются на компьютере. |
+| Выборочный | Указанные чаты и категории с учётом исключений. Дополнительные сведения о реакциях, стикерах и авторах можно отключить. |
+
+Чтобы добавить прошлые сообщения, запустите импорт отдельно. Можно выбрать всю историю, конкретные даты или только новые сообщения. Заданный период ограничивает и новые события. Смена режима сохраняет уже собранные данные.
+
+Для загрузки из Telegram нажмите «Импорт». Есть экономный, стандартный, быстрый и адаптивный профили скорости, а также ручная настройка интервала. Импорт можно приостановить и продолжить с сохранённой позиции. Также можно загрузить JSON из экспорта Telegram Desktop.
+
+Полоса показывает, какая часть сообщений проверена за этот запуск. Завершённые чаты считаются отдельно. Дубликаты и отфильтрованные сообщения входят в число проверенных, но не увеличивают число добавленных. Если остаток неизвестен, процент и прогноз времени скрыты.
+
+Статистика за всё время начинается с первого доступного сообщения по выбранным фильтрам. История группы может начинаться до вашего вступления. Telegram иногда возвращает сообщения без части метаданных. В карточке чата можно запросить недостающие сведения за выбранные даты.
+
+**База SQLite и резервные копии не зашифрованы.** Плагин хранит идентификаторы, имена, даты и характеристики сообщений. Тексты переписок и медиафайлы в базу не записываются. Режим приватности скрывает имена, но по датам и числам иногда можно узнать человека. В «Диагностике» можно проверить базу, создать и восстановить копию. Восстановление затрагивает все аккаунты. [Подробнее о данных](PRIVACY.md).
+
+## Совместимость
+
+Windows, MawGram Desktop с движком плагинов, совместимым с exteraGram SDK, и Microsoft Edge WebView2 Runtime. Минимальная версия клиента не установлена.
+
+## Сборка из исходников
+
+В корне проекта выполните `python -B build.py` с Python 3.12. Файл `.plugin` появится на уровень выше папки проекта. [Инструкции для разработчиков](CONTRIBUTING.md).
+
+## Лицензия
+
+[MIT](LICENSE) · [Условия использования значков Lucide](LUCIDE-LICENSE.txt)

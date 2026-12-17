@@ -695,3 +695,19 @@ def forecast(samples,now,scanned,resume,left,ready):
     seconds=left/speed
     unit=10 if seconds<300 else 60 if seconds<3600 else 300
     return speed,max(unit,round(seconds/unit)*unit)
+
+
+def import_progress(status,remaining,unknown,active,pending):
+    scanned=status['scanned']
+    done=status['stage']=='finished' and status['complete']==status['total'] and not pending
+    reliable=(status['stage']!='dialogs' and not status['partial'] and not status['failed']
+              and not unknown and not active.difference(remaining))
+    left=sum(remaining.values()) if reliable else None
+    if left==0 and not done:
+        left=None
+    estimate=scanned+left if left is not None else None
+    percent=None
+    if estimate:
+        percent=100 if done and not left else min(99.9,1000*scanned//estimate/10)
+    return dict(remaining=left,estimate=estimate,percent=percent,pending=pending,
+                skipped=max(0,scanned-status['added']-pending))

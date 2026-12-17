@@ -123,6 +123,18 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
                   interval=.7,mode='fast',rate=98,mb=65.7,known=299,estimate=890000,eta=2760,hour=750,counts=[['<img src=x>',81]])
     page.evaluate('s=>window.handler({sync:s})',progress)
     assert '46' in page.inner_text('#syncMetrics')
+    example=dict(progress,complete=68,total=70,saved=158912,scanned=132338,added=100000,
+                 remaining=300000,estimate=432338,percent=30.6,skipped=32318,pending=20,hour=132338,rate=128.2,eta=2340)
+    for locale in ('en','ru'):
+        page.evaluate('([lang,state])=>{cfg.lang=lang;syncState=state;syncInfo()}',[locale,example])
+        assert page.inner_text('#scanPercent')==('30,6%' if locale=='ru' else '30.6%')
+        assert '68 / 70' in page.inner_text('#syncMetrics')
+        if len(sys.argv)>1:
+            page.locator('dialog').screenshot(path=str(Path(sys.argv[1]).with_name('import-'+locale+'.png')))
+        page.evaluate('()=>{syncState.percent=null;syncState.remaining=null;syncState.estimate=null;syncState.eta=null;paintSync()}')
+        assert '%' not in page.inner_text('#scanPercent')
+        assert page.locator('#syncMetrics .importTrack').count()==0
+    page.evaluate('s=>{syncState=s;paintSync()}',progress)
     page.click('#countList summary')
     assert page.locator('#countList img').count()==0 and '81' in page.inner_text('#countList')
     page.click('#countList summary')
@@ -796,3 +808,50 @@ with tempfile.TemporaryDirectory() as tmp:
     assert errors==['busy'],errors
     assert saved
     print('Menu persistence and policy lock OK')
+
+for mode in ('full','personal','select'):
+    with tempfile.TemporaryDirectory() as tmp:
+        pl=module['GramAnalytics']()
+        pl.st=module['Store'](str(Path(tmp)/'progress.db'))
+        pl.local_dialogs=[(('g2','group','Fixture'),None,1000)]
+        pl.publish_photos=lambda *args:None
+        pl.window=None
+        states=[]
+        pl.post=lambda **kw:states.append(kw['sync'])
+        pl.st.put('collection:7',module['collection'](dict(mode=mode,cats=['group'])))
+        def job():
+            j=module['FullImport'](pl,7)
+            j.list_folder=lambda folder:None
+            return j
+        j=job()
+        key=module['position_key'](7,'g2','group',j.policy)
+        pl.st.put(key,[0,601,1000])
+        def request(req):
+            if req.offset_id==601:
+                return tl.TL_messages_messagesSlice(count=1000,offset_id_offset=400,
+                    messages=[tl.TL_message(id=i,date=int(time.time()),out=i%2==0,message='x') for i in range(600,500,-1)])
+            assert req.offset_id==501
+            raise InterruptedError()
+        j.request=request
+        try:
+            j.run()
+            raise AssertionError('stop ignored')
+        except InterruptedError:
+            j.show(stage='stopped')
+        assert states[-1]['remaining']==500 and states[-1]['percent']==16.6
+        assert states[-1]['added']==(50 if mode=='personal' else 100)
+        assert states[-1]['skipped']==100-states[-1]['added']
+        assert pl.st.get(key)==[0,501,1000]
+        j=job()
+        def finish(req):
+            assert req.offset_id==501
+            return tl.TL_messages_messages(messages=[])
+        j.request=finish
+        j.run()
+        assert states[-1]['remaining']==0 and states[-1]['added']==0
+        j=job()
+        j.request=lambda req:1/0
+        j.run()
+        assert states[-1]['scanned']==0 and states[-1]['percent'] is None
+        pl.st.db.close()
+print('Three collection modes: progress, resume and restart OK')

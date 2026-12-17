@@ -27,5 +27,5 @@ class Packaging(unittest.TestCase):
         for filename in ('LICENSE','LUCIDE-LICENSE.txt'):
             for line in (root/filename).read_text('utf8').splitlines():
                 self.assertIn('# '+line+'\n',code)
-        for filename in ('README.md','README.ru.md','CHANGELOG.md','src/core/health.py','src/plugin.py'):
+        for filename in ('README.md','README.en.md','CHANGELOG.md','src/core/health.py','src/plugin.py'):
             self.assertIn(version,(root/filename).read_text('utf8'))

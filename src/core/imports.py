@@ -184,7 +184,7 @@ def card_pdf(payload):
 
 def save_file(st,folder,mode,a,lo,hi,stop,scope=None,private=False,group=None,code=None):
     ext={'backup':'gram','csv':'csv','json':'json','png':'png','pdf':'pdf'}[mode]
-    path=os.path.join(folder,'Gram-'+datetime.now().strftime('%Y%m%d-%H%M%S-%f')+'-'+str(time.monotonic_ns())+'.'+ext)
+    path=os.path.join(folder,'Gram-'+datetime.now().strftime('%Y%m%d-%H%M%S-%f')+'-'+str(time.perf_counter_ns())+'.'+ext)
     if mode=='pdf':
         data=card_pdf(a)
         with open(path,'xb') as f:
