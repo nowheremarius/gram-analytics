@@ -55,7 +55,7 @@ def partitioned(st,a,c,cat,name,begin,end,skip,rev,empty,compute,merge):
     result=[empty(),empty()]
     monthly={}
     epoch=st.parts_key[2]
-    tag=json.dumps([FORMAT,BLOCK,zone_key(),cat,sorted(skip),st.partial_end])
+    tag=json.dumps([FORMAT,BLOCK,zone_key(),cat,sorted(skip),st.partial_end]+([begin] if cat=="channel" else []))
     cursor=0
     while cursor<=MAX_ID:
         row=db.execute('select id from msg where a=? and c=? and id>=? order by id limit 1',(a,c,cursor)).fetchone()

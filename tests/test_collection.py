@@ -75,3 +75,18 @@ class CollectionTest(unittest.TestCase):
         self.assertEqual(forecast(samples,180,3600,0,12000,True),(20,600))
         self.assertEqual(forecast(samples,185,3600,0,12000,True)[1],600)
         self.assertIsNone(forecast(samples,185,3600,180,12000,True)[1])
+
+    def test_channel_archive_does_not_backdate_overview(self):
+        day=date(2022,8,25)
+        self.st.add([event(1,'c8','channel','Old',i,stamp(date(2016,2,2))+i,False,'text')
+                     for i in range(1,201)]+[
+            event(1,'u1','person','Chat',1,stamp(day),True,'text'),
+            event(1,'c8','channel','Old',201,stamp(day)+1,False,'text'),
+            event(2,'u3','person','Other',2,stamp(date(2014,1,1)),True,'text')])
+        q=dict(a=1,active=1,page='Overview')
+        for scope,code,start,n in [('channel','','2016-02-02',201),('','','2022-08-25',2),
+                                   ('','c8','2016-02-02',201),('','','2022-08-25',2)]:
+            data=view_snapshot(self.st,dict(q,scope=scope,c=code),{})['data']
+            self.assertEqual((data['lo'],data['total']),(start,n))
+        self.assertEqual(view_snapshot(self.st,dict(q,lo='2016-01-01'),{})['data']['total'],202)
+        self.assertEqual(self.st.db.execute('select count(*) from msg where a=1').fetchone()[0],202)

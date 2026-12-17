@@ -134,6 +134,14 @@ def locate_goals(db,daily,source,params):
     return result
 
 
+def conversation_start(db,a):
+    # A channel can expose posts published years before the account existed.
+    # One indexed lookup per conversation keeps the full channel archive intact.
+    return db.execute('''select min((select m.t from msg m where m.a=h.a and m.c=h.c
+                          order by m.t limit 1)) from chat h
+                          where h.a=? and h.cat!='channel' ''',(a,)).fetchone()[0]
+
+
 def view_snapshot(st,q,cache):
     # A short WAL read transaction supplies a consistent snapshot without blocking import.
     a=q['a']
@@ -167,7 +175,9 @@ def view_snapshot(st,q,cache):
     hi=date.fromisoformat(q['hi']) if q.get('hi') else date.today()
     lo=date.fromisoformat(q['lo']) if q.get('lo') else None
     if not lo:
-        first=db.execute('select min(t) from msg where a=?',(a,)).fetchone()[0]
+        first=conversation_start(db,a) if not code and scope!='channel' else None
+        if first is None:
+            first=db.execute('select min(t) from msg where a=?',(a,)).fetchone()[0]
         lo=min(hi,datetime.fromtimestamp(first).date()) if first else hi
     if lo>hi or lo.year<2013 or hi>date.today()+366*DAY:
         raise ValueError('date')
@@ -185,7 +195,7 @@ def view_snapshot(st,q,cache):
     if not entry or now-entry[0]>900:
         initial={}
         if not code and not q.get('lo') and page!='Settings':
-            bundle=('bundle',a,hi,json.dumps(cfg),zone_key(),signature)
+            bundle=('bundle',a,hi,lo,json.dumps(cfg),zone_key(),signature)
             pack=cache.get(bundle)
             if not pack or now-pack[0]>900:
                 for old in list(cache):
@@ -293,7 +303,7 @@ def view_snapshot(st,q,cache):
             # Bypass both levels and compare complete statistics with a raw scan.
             raw,ranks=build_buckets(st,a,lo,hi,cfg)
             expected=merge_buckets(raw,lo,hi,'',False)
-            info['consistent']=expected==data and ranks==parts.get('ranks') and info['messages']==data['total']==sum(map(sum,data['daily'].values()))==sum(v['n'] for v in data['types'].values())
+            info['consistent']=expected==data and ranks==parts.get('ranks') and info['messages']==data['total']+db.execute('select count(*) from msg where a=? and t<?',(a,stamp(lo))).fetchone()[0]==sum(map(sum,data['daily'].values()))==sum(v['n'] for v in data['types'].values())
     details=None
     if not q.get('private') and (page=='Messages' or code) and data['rows']:
         excluded=list(cfg['skip'])
@@ -343,7 +353,7 @@ def build_buckets(st,a,lo,hi,cfg,rev=None):
         if cat not in blocks:
             blocks[cat]=[empty_bucket(),empty_bucket()]
         # Reuse only a matching dialog revision within the same account, date and filters.
-        token=(rev.get(code,0),cat,name) if rev is not None else None
+        token=(rev.get(code,0),cat,name,begin if cat=="channel" else None) if rev is not None else None
         hit=st.fragments.get(code) if token else None
         if hit and hit[0]==token:
             _,pair,monthly=hit

@@ -5,7 +5,7 @@ root=Path(__file__).parent
 def read(name):
     directory=('src' if name=='plugin.py' else 'src/core' if name.endswith('.py') else
                'src/web' if name.endswith(('.html','.js','.json')) else '.')
-    return (root/directory/name).read_text(encoding='utf-8').replace('from details import *','').replace('from blocks import *','').replace('from model import *','').replace('from social import *','').replace('from journal import *','').replace('from health import *','').replace('from core import *','').replace('from imports import *','').replace('from sync import FullImport, AvatarRefresh','').replace('from analysis_ext import extended_report, view_snapshot','')
+    return (root/directory/name).read_text(encoding='utf-8').replace('from details import *','').replace('from blocks import *','').replace('from model import *','').replace('from social import *','').replace('from journal import *','').replace('from health import *','').replace('from core import *','').replace('from imports import *','').replace('from sync import FullImport, AvatarRefresh','').replace('from analysis_ext import extended_report, view_snapshot, conversation_start','')
 
 html=read('index.html').replace('ICONS_HERE',json.dumps(json.loads(read('icons.json')))).replace('SCRIPT_HERE',read('builder.js')+'\n'+read('metadata.js')+'\n'+read('setup.js')+'\n'+read('nav.js')+'\n'+read('museum.js')+'\n'+read('groups.js')+'\n'+read('dashboard.js')+'\n'+read('dna.js')+'\n'+read('calendar.js')+'\n'+read('studio.js')+'\n'+read('polish.js')+'\n'+read('extensions.js')+'\n'+read('app.js'))
 header="""__id__ = "gram_analytics"

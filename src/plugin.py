@@ -1,5 +1,5 @@
 from core import *
-from analysis_ext import extended_report, view_snapshot
+from analysis_ext import extended_report, view_snapshot, conversation_start
 from sync import FullImport, AvatarRefresh
 from imports import *
 from threading import Thread, Event
@@ -728,6 +728,10 @@ class GramAnalytics(BasePlugin):
             self.peers=(None,{})
             self.publish_photos(a,{})
         elif op in ('backup','csv','json','png','pdf'):
+            if op in ('csv','json') and not q.get('lo') and not q.get('c') and q.get('scope')!='channel':
+                first=conversation_start(db,a)
+                if first:
+                    lo=min(hi,datetime.fromtimestamp(first).date())
             dest=save_file(st,self.folder,op,q['image'] if op in ('png','pdf') else a,lo,hi,self.cancel.is_set,q.get('scope'),q.get('private') is True,q.get('group'),q.get('c'))
             self.post(done=True,path=dest)
             return
