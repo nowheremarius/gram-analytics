@@ -599,7 +599,7 @@ class GramAnalytics(BasePlugin):
                 elif q.get('action')=='clear' and q.get('confirm') is True:
                     box.update(items=[],unread=False)
                 elif q.get('action')=='releaseSeen':
-                    box['seenVersion']='2.0.0-beta.2'
+                    box['seenVersion']='2.0.0-beta.3'
                 elif q.get('action')=='read':
                     box['unread']=False
                 elif q.get('action')=='mute':

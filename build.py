@@ -3,7 +3,7 @@ import json
 import re
 
 root = Path(__file__).parent
-version = "2.0.0-beta.2"
+version = "2.0.0-beta.3"
 target = root.parent / f"Gram Analytics {version}.plugin"
 modules = "core details blocks health journal social model analysis_ext imports sync".split()
 scripts = "views charts builder metadata setup nav museum groups dashboard dna calendar studio polish extensions app".split()

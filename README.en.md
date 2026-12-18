@@ -6,6 +6,14 @@ Gram Analytics is a MawGram Desktop plugin that keeps Telegram chat statistics o
 
 ![Incoming and outgoing messages on the Overview page, using sample data](screenshots/overview-en.png)
 
+## New in 2.0.0-beta.3
+
+Choose Monochrome, Graphite or Light in Settings. Select the density and motion level and save the appearance. Click the app name to collapse the sidebar. Ctrl+K searches pages and chats.
+
+Drag over a chart to zoom. Click 1:1 to reset the interval or click a series name to hide it. Switch back to Days to inspect a long series. Grouping affects only the chart.
+
+Before updating, save a SQLite backup in Diagnostics. Use Update with the same plugin ID. See the [installation guide](docs/installation.md).
+
 ## What you can explore
 
 **Account activity.** Choose and arrange the cards on the Overview page. Now shows message counts for the current hour, today and the week so far. Compare periods shows the difference between any two date ranges. Use daily averages when the periods differ in length.
@@ -14,7 +22,7 @@ Gram Analytics is a MawGram Desktop plugin that keeps Telegram chat statistics o
 
 **Who starts the conversation?** Relationships shows who tends to write first and how long each person usually takes to reply. You can set the length of the break that starts a new conversation. Messaging patterns (Communication DNA) tracks the share of outgoing messages sent to your top three contacts and how many contacts carry over from month to month. Pick a chat on the contact map to explore it.
 
-In a private chat, you can turn on the experimental Friendship Score, adjust the weights and see how each measure contributes to the monthly score. It describes messaging habits. It cannot tell you how close two people are. See [how the calculations work](docs/methods.md).
+In a private chat, you can turn on the experimental Messaging activity index, adjust the weights and see how each measure contributes to the monthly score. It describes messaging habits. It cannot tell you how close two people are. See [how the calculations work](docs/methods.md).
 
 **Timing.** The [heatmap](screenshots/activity-en.png) shows when chats get busy on weekdays and weekends. Pick a day in the [calendar](screenshots/calendar-en.png) to leave a note. Insights highlights patterns in the selected period. Records lists peak months, active streaks and outgoing message milestones. Where the original message is available, you can jump to it. Goals tracks your progress and earned achievements.
 
@@ -26,7 +34,7 @@ In a private chat, you can turn on the experimental Friendship Score, adjust the
 
 ## Installation
 
-1. Download the `.plugin` file for `2.0.0-beta.2` and `SHA256SUMS.txt` from [Releases](https://github.com/nowheremarius/gram-analytics/releases). [Verify the SHA-256 checksum](docs/installation.md).
+1. Use the `.plugin` file for `2.0.0-beta.3` and `SHA256SUMS.txt` from the same distribution. [Verify the SHA-256 checksum](docs/installation.md).
 2. In MawGram, open **Plugins → Install**, select the file, review the scan and enable Gram Analytics.
 3. If you already have Gram Analytics, make a backup in Diagnostics first. Use **Update** to replace the package without uninstalling the previous version.
 
@@ -62,7 +70,7 @@ Gram Analytics targets Windows with MawGram Desktop, its exteraGram SDK compatib
 
 ## Build from source
 
-Run `python -B build.py` from the repository root with Python 3.12. The `.plugin` file appears one directory above the checkout. See the [developer instructions](CONTRIBUTING.md).
+Run `python -B build.py` from the repository root with Python 3.11–3.12. The `.plugin` file appears one directory above the checkout. See the [developer instructions](CONTRIBUTING.md).
 
 ## License
 

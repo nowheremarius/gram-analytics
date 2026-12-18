@@ -13,7 +13,7 @@ native.webview_open=lambda payload:events.put(json.loads(payload))
 native.webview_close=lambda id:None
 import _compat,extera_host,metadata_parser,plugin_guard
 _compat.install()
-path=str(Path(__file__).resolve().parents[2]/'Gram Analytics 2.0.0-beta.2.plugin')
+path=str(Path(__file__).resolve().parents[2]/'Gram Analytics 2.0.0-beta.3.plugin')
 assert metadata_parser.read_metadata(path)['id']=='gram_analytics'
 scan=plugin_guard.scan(path)
 print('scan',scan['findings'],scan['endpoints'])

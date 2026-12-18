@@ -5,7 +5,7 @@ Use an isolated MawGram Desktop test profile. The package requires the Python pl
 Run the following command in PowerShell from the download directory and compare the result with SHA256SUMS.txt.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath '.\Gram Analytics 2.0.0-beta.2.plugin'
+Get-FileHash -Algorithm SHA256 -LiteralPath '.\Gram Analytics 2.0.0-beta.3.plugin'
 ```
 
 A matching hash confirms that the file matches the checksum. It does not authenticate the publisher.

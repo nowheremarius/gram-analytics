@@ -8,7 +8,7 @@ import unittest
 class Packaging(unittest.TestCase):
     def test_artifact(self):
         root=Path(__file__).resolve().parents[1]
-        version='2.0.0-beta.2'
+        version='2.0.0-beta.3'
         package=root.parent/f'Gram Analytics {version}.plugin'
         def build():
             subprocess.run([sys.executable,'-B',str(root/'build.py')],check=True)
@@ -20,7 +20,7 @@ class Packaging(unittest.TestCase):
                 if isinstance(x,ast.Assign) and isinstance(x.targets[0],ast.Name) and isinstance(x.value,ast.Constant)}
         self.assertEqual(values['__id__'],'gram_analytics')
         self.assertEqual(values['__version__'],version)
-        for marker in ('SCRIPT_HERE','ICONS_HERE'):
+        for marker in ('SCRIPT_HERE','ICONS_HERE','DESIGN_HERE'):
             self.assertNotIn(marker,values['HTML'])
         for marker in ('setupDialog','sidebarHTML','layout-dashboard',version):
             self.assertIn(marker,values['HTML'])

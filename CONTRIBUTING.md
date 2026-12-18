@@ -1,6 +1,6 @@
 # Development
 
-Use Python 3.12 and Node.js 22. Run these commands from a checkout with a writable parent directory.
+Use Python 3.11–3.12 and Node.js 22. Run these commands from a checkout with a writable parent directory.
 
 ```sh
 python -B build.py

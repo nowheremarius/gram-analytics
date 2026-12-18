@@ -244,7 +244,7 @@ function trailReady() {
   trailButtons();
 }
 
-const releaseVersion = '2.0.0-beta.2';
+const releaseVersion = '2.0.0-beta.3';
 
 function releaseContent() {
   const lines = [

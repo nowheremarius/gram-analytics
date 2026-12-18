@@ -8,13 +8,16 @@ permissions:
 jobs:
   checks:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ['3.11', '3.12']
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: ${{ matrix.python }}
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -22,4 +25,4 @@ jobs:
       - run: python -B build.py
       - run: python -B -m unittest
       - run: for file in src/web/*.js; do node --check "$file" || exit 1; done
-      - run: sha256sum "../Gram Analytics 2.0.0-beta.2.plugin"
+      - run: sha256sum "../Gram Analytics 2.0.0-beta.3.plugin"

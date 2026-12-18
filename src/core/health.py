@@ -42,7 +42,7 @@ def diagnostics(st,a,verify=False):
     db=st.db
     start=time.perf_counter()
     chats,contacts=db.execute("select count(*),sum(cat='person') from chat where a=?",(a,)).fetchone()
-    out=dict(build='2.0.0-beta.2',schema=db.execute('pragma user_version').fetchone()[0],
+    out=dict(build='2.0.0-beta.3',schema=db.execute('pragma user_version').fetchone()[0],
              sqlite=sqlite3.sqlite_version,bytes=db.execute('pragma page_count').fetchone()[0]*db.execute('pragma page_size').fetchone()[0],
              chats=chats,people=contacts or 0,mode=db.execute('pragma journal_mode').fetchone()[0],
              messages=db.execute('select count(*) from msg where a=?',(a,)).fetchone()[0],

@@ -22,3 +22,9 @@ rollup stores compressed summaries for eligible ranges of 32,768 message IDs. Th
 kv stores settings and import state. Full imports use `full:` keys. Personal group scans, bounded dates and reduced metadata use separate `slice:` keys. Manual history requests use `cursor:` keys. Missing metadata uses meta keys with the account, chat and dates. A completed page and its checkpoint commit together. The separate Activity Stats archive uses legacy slots and is not attributed to a Telegram account.
 
 SQLite snapshots cover all accounts. The .gram merge format omits checkpoints and additional metadata. Use the matching pre-upgrade snapshot for rollback.
+
+## Beta 3 view lifecycle
+
+The existing summary table can retain four all-time overview payloads of at most 512 KiB each. The key covers the account, schema, algorithm, time zone, revisions, epoch, date and filters. Policy, import status and coverage are read anew. A short independent writer checks revisions and epochs before publication. A stale or malformed payload falls back to the normal scan. Private and filtered requests bypass the persistent overview path.
+
+The reader keeps at most 12 views with an 8 MiB serialized budget plus separately bounded fragments. The WebView keeps at most 10 responses within a 6 MiB estimate and 50 scroll states. It renders recent entries immediately and revalidates through the bridge. Identical replies carry an acknowledgement. A new sequence supersedes the old one. Closing the panel clears client state. The reader cache is released on plugin unload.
