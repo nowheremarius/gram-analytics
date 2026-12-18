@@ -1,26 +1,33 @@
 let scope='',skin={},pendingView=0,previewToken=0,viewTimer=0;
 function monthName(v){
  if(!/^\d{4}-\d{2}$/.test(v))return v;
- return new Intl.DateTimeFormat(T('ru-RU','en-GB'),{month:'long'}).format(new Date(v+'-01T12:00:00'))+' '+v.slice(0,4)
+ return localFormat('month',{month:'long'}).format(new Date(v+'-01T12:00:00'))+' '+v.slice(0,4)
 }
 function displayDate(v){return /^\d{4}-\d\d-\d\d$/.test(v)?dateStr(v):monthName(v)}
 const palette={mono:['#f5f5f5','#191919'],blue:['#87beff','#155ab0'],mint:['#75dbbb','#006b52'],violet:['#b8a0ff','#6237c7'],peach:['#ffb37c','#a93c07'],rose:['#ff9bb9','#ad2052']};
+function accentFor(theme,color){
+ if(theme==='graphite'&&(!color||color==='mono'))return '#a9c7ed';
+ return (palette[color]||palette.mono)[+(theme==='light')]
+}
 function applySkin(v){
  let root=document.documentElement;
- const color=palette[v.color]||palette.mono;
- root.style.setProperty('--accent',color[+(cfg.theme==='light')]);
+ root.style.setProperty('--accent',accentFor(cfg.theme,v.color));
+ root.dataset.motion=v.motion||'full';
+ root.toggleAttribute('data-compact',!!v.compact);
  root.dataset.size=v.size||'normal';root.dataset.soft=v.soft?'yes':'no';
  let flakes=$('#flakes');
- if(!v.snow){flakes?.remove();return}
+ if(!v.snow||root.dataset.motion!=='full'){flakes?.remove();return}
  if(flakes)return;
  flakes=document.createElement('div');flakes.id='flakes';flakes.setAttribute('aria-hidden','true');
  for(let i=0;i<34;i++){let f=document.createElement('i');f.style.cssText=`left:${(i*67)%100}%;animation-duration:${9+i%9}s;animation-delay:-${i%15}s;width:${2+i%3}px`;flakes.append(f)}
  document.body.append(flakes)
 }
 function appearance(){
- const names=T(['Графит','Небо','Мята','Сирень','Персик','Роза'],['Graphite','Sky','Mint','Lilac','Peach','Rose']);
- return panel(T('Оформление','Appearance'),`<div class="stack" id="appearance"><div class="row">${Object.keys(palette).map((v,i)=>`<button data-act="tint-${v}" class="swatch" aria-pressed="${(skin.color||'mono')===v}" title="${names[i]}" aria-label="${names[i]}" style="--tint:${palette[v][+(cfg.theme==='light')]}"></button>`).join('')}</div>
- <div class="row"><select id="density">${['dense','normal','large'].map((v,i)=>opt(v,T(['Компактно','Обычно','Крупно'],['Compact','Regular','Large'])[i],skin.size||'normal')).join('')}</select>
+ const names=T(['Нейтральный','Небо','Мята','Сирень','Персик','Роза'],['Neutral','Sky','Mint','Lilac','Peach','Rose']);
+ return panel(T('Оформление','Appearance'),`<div class="stack" id="appearance">
+ <label>${T('Тема','Theme')}<select id="theme">${opt('dark',T('Монохром','Monochrome'),cfg.theme)+opt('graphite',T('Графит','Graphite'),cfg.theme)+opt('light',T('Светлая','Light'),cfg.theme)}</select></label><div class="row">${Object.keys(palette).map((v,i)=>`<button data-act="tint-${v}" class="swatch" aria-pressed="${(skin.color||'mono')===v}" title="${names[i]}" aria-label="${names[i]}" style="--tint:${palette[v][+(cfg.theme==='light')]}"></button>`).join('')}</div>
+ <div class="row"><label>${T('Плотность','Density')}<select id="density">${['dense','normal','large'].map((v,i)=>opt(v,T(['Компактная','Стандартная','Просторная'],['Compact','Standard','Spacious'])[i],skin.size||'normal')).join('')}</select></label>
+ <label>${T('Анимации','Motion')}<select id="motion">${['off','minimal','medium','full'].map((v,i)=>opt(v,T(['Отключены','Минимальные','Умеренные','Полные'],['Off','Minimal','Moderate','Full'])[i],skin.motion||'full')).join('')}</select></label>
  ${check('soft','1',T('Мягкие углы','Soft corners'),skin.soft)}${check('snow','1',T('Снег','Snow'),skin.snow)}</div>
  <div class="actions">${btn('saveStyle',T('Сохранить оформление','Save appearance'),'check','primary')+btn('defaultStyle',T('По умолчанию','Defaults'))}</div></div>`,'full')
 }
@@ -29,10 +36,10 @@ function styleAction(action){
   skin.color=action.slice(5);
   all('.swatch').forEach(el=>el.setAttribute('aria-pressed',el.dataset.act===action));
  }else if(action==='defaultStyle'){
-  skin={color:'mono',size:'normal',soft:false,snow:false};
+  cfg.theme=document.documentElement.className='dark';skin={color:'mono',size:'normal',soft:false,snow:false,motion:'full'};
   $('#appearance').parentNode.outerHTML=appearance()
  }else if(action==='saveStyle'){
-  msg('style',{style:{color:'mono',size:'normal',...skin}})
+  msg('style',{theme:cfg.theme,style:{color:'mono',size:'normal',...skin}})
  }else return false;
  applySkin(skin);return true
 }

@@ -13,7 +13,7 @@ function widgets(){
 }
 function overview(){
  const layout=R.layout||defaultLayout(),items=widgets();
- return '<div class="actions boardTools">'+btn('editBoard',T('Настроить обзор','Edit dashboard'),'settings-2')+'</div><div class="board">'+layout.order.filter(i=>!layout.hidden.includes(i)&&(!effectiveScope()||i!==7)).map(i=>{
+ return '<div class="board">'+layout.order.filter(i=>!layout.hidden.includes(i)&&(!effectiveScope()||i!==7)).map(i=>{
   let span=i===0||layout.wide.includes(i)?4:[3,4,5,6,12,13].includes(i)?1:2;
   return '<div class="widget span'+span+'">'+items[i]()+'</div>'
  }).join('')+'</div>'
@@ -21,8 +21,15 @@ function overview(){
 function layoutForm(){
  const labels=[T('Главные показатели','Summary'),title(4),title(5),title(2),title(3),T('Пиковый день','Peak day'),T('Пиковый час','Peak hour'),T('Топ-5 · ','Top 5 · ')+title(2),T('Топ-5 · ','Top 5 · ')+title(3),T('Дни · столбцы','Day bars'),T('Часы','Hours'),T('Тепловая карта','Heatmap'),T('Дней подряд','Day streak'),T('Активные дни','Active days')];
  const rows=layoutDraft.order.map(i=>'<div class="item" draggable="true" data-tile="'+i+'"><span>⠿</span><div class="grow">'+check('tiles',i,labels[i],!layoutDraft.hidden.includes(i))+'</div>'+(i?check('widths',i,T('Во всю ширину','Full width'),layoutDraft.wide.includes(i)):'')+'</div>').join('');
- modal(T('Перетащите строки в нужном порядке','Drag rows to reorder widgets'),'<div id="tileList">'+rows+'</div>',btn('resetBoard',T('По умолчанию','Defaults'))+btn('saveBoard',T('Сохранить','Save'),'check','primary'));
+ modal(T('Порядок блоков · мышь или Alt + ↑/↓','Drag rows or use Alt + ↑/↓'),'<div id="tileList">'+rows+'</div>',btn('resetBoard',T('По умолчанию','Defaults'))+btn('saveBoard',T('Сохранить','Save'),'check','primary'));
  let source;
+ $('#tileList').onkeydown=e=>{
+  if(!e.altKey||!['ArrowDown','ArrowUp'].includes(e.key))return;
+  const row=e.target.closest('[data-tile]'),up=e.key==='ArrowUp';
+  const target=up?row.previousElementSibling:row.nextElementSibling;
+  if(!target)return;
+  e.preventDefault();target[up?'before':'after'](row);e.target.focus()
+ };
  $('#tileList').ondragstart=e=>{source=e.target.closest('[data-tile]');e.dataTransfer.setData('text/plain',source.dataset.tile)};
  $('#tileList').ondragover=e=>{e.preventDefault();let target=e.target.closest('[data-tile]');if(source&&target&&target!==source)target[e.clientY>target.getBoundingClientRect().top+target.offsetHeight/2?'after':'before'](source)}
 }

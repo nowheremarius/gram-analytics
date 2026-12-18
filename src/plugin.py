@@ -1,5 +1,5 @@
 from core import *
-from analysis_ext import extended_report, view_snapshot, conversation_start
+from analysis_ext import sha256, ViewCache, view_snapshot, conversation_start
 from sync import FullImport, AvatarRefresh
 from imports import *
 from threading import Thread, Event
@@ -91,6 +91,7 @@ class GramAnalytics(BasePlugin):
     def show(self,*args):
         if self.window:
             self.window.close()
+        self.latest=None
         app=WebApp('Gram Analytics',html=HTML,width=1280,height=800,on_message=self.receive)
         def closed():
             if self.window is app:
@@ -105,10 +106,10 @@ class GramAnalytics(BasePlugin):
         # lib_webview 0948a299 on Windows can leave the initial document blank.
         # Render the same bundled page in our own empty panel, without navigation.
         def mount():
-            if self.window is app and not self.quit.is_set():
+            if self.window is app and self.latest is None and not self.quit.is_set():
                 app.eval("if(location.href==='about:blank' && !document.querySelector('main')){"
                          "document.open();document.write("+json.dumps(HTML,ensure_ascii=False)+");document.close();}")
-        run_on_ui_thread(mount,900)
+        run_on_ui_thread(mount,350)
         run_on_ui_thread(mount,3200)
 
     def post(self,**payload):
@@ -380,7 +381,7 @@ class GramAnalytics(BasePlugin):
             return
         st=Store.__new__(Store)
         st.reader=True
-        cache={}
+        cache=ViewCache()
         try:
             st.db=db=sqlite3.connect(os.path.join(self.folder,'analytics.db'),timeout=5)
             st.publisher=sqlite3.connect(os.path.join(self.folder,'analytics.db'),timeout=.03)
@@ -397,6 +398,8 @@ class GramAnalytics(BasePlugin):
                     db.set_progress_handler(lambda:int(self.quit.is_set() or self.latest is not q),5000)
                     db.execute('begin')
                     self.reading=True
+                    q["syncing"]=self.syncing
+                    st.from_disk=False
                     result=view_snapshot(st,q,cache)
                     if q.get('private'):
                         result['data']=anonymize(db,result['a'],result['data'],result['cfg']['lang'])
@@ -415,9 +418,26 @@ class GramAnalytics(BasePlugin):
                             backups=[[n,os.path.getsize(os.path.join(self.folder,n))] for n in snapshots(self.folder)],
                             schedule=st.get('schedule',0))
                     if self.latest is q:
+                        fingerprint = sha256(json.dumps(
+                            result, ensure_ascii=False, separators=(',', ':')).encode()).hexdigest()
+                        if fingerprint == q.get('known') and not self.failure:
+                            result = dict(unchanged=True, a=result['a'])
+                        else:
+                            result['fingerprint'] = fingerprint
+                        if self.latest is not q:
+                            continue
                         self.post(**result,seq=q.get('seq'),job=self.sync_status,warning=self.failure)
                         if not q.get('private') and q.get('photoOwner')!=result['a']:
                             self.send_photos(result['a'])
+                        if st.from_disk and self.latest is q and not self.syncing:
+                            # Prepare shared buckets only after delivering the verified
+                            # overview. A newer request interrupts this optional work.
+                            try:
+                                db.rollback()
+                                db.execute('begin')
+                                view_snapshot(st,dict(q,page='Media'),cache)
+                            except (sqlite3.Error,ValueError):
+                                pass
                 except Exception as exc:
                     if self.latest is q:
                         self.post(error=type(exc).__name__,seq=q.get('seq'))
@@ -525,7 +545,7 @@ class GramAnalytics(BasePlugin):
         if op=='setup' and a and not q.get('private'):
             policy=collection(q['policy'])
             speed=q['mode']
-            if not re.fullmatch('auto|eco|normal|fast|custom-(?:[1-9]|10)',speed) or q['color'] not in ('mono','blue','mint','violet','peach','rose') or q['lang'] not in ('ru','en') or q['theme'] not in ('light','dark'):
+            if not re.fullmatch('auto|eco|normal|fast|custom-(?:[1-9]|10)',speed) or q['color'] not in ('mono','blue','mint','violet','peach','rose') or q['lang'] not in ('ru','en') or q['theme'] not in ('light','dark','graphite'):
                 raise ValueError('setup')
             owner=':'+str(a)
             with db:
@@ -680,10 +700,17 @@ class GramAnalytics(BasePlugin):
             v=q['style']
             if v.get('color') not in ('mono','blue','mint','violet','peach','rose') or v.get('size') not in ('normal','dense','large'):
                 raise ValueError('style')
+            motion=v.get('motion','full')
+            theme=q.get('theme')
+            if motion not in ('off','minimal','medium','full') or theme not in (None,'light','dark','graphite'):
+                raise ValueError('style')
             with db:
-                st.put('appearance:'+str(a),dict(color=v['color'],size=v['size'],snow=bool(v.get('snow')),soft=bool(v.get('soft'))))
+                st.put('appearance:'+str(a),dict(color=v['color'],size=v['size'],motion=motion,
+                    compact=bool(v.get('compact')),snow=bool(v.get('snow')),soft=bool(v.get('soft'))))
+                if theme:
+                    st.put('filters:'+str(a),dict(st.filters(a),theme=theme))
             if op=='style':
-                self.post(styled=True)
+                self.post(styled=True,a=a,quiet=q.get('quiet',False))
                 return
         if op=='photos':
             self.syncing=True

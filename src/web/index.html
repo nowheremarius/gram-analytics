@@ -1,9 +1,9 @@
-<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'">
 <title>Gram Analytics</title><style>
-*{box-sizing:border-box}[hidden]{display:none!important}.chart rect[data-tip]:hover{opacity:.08} :root{color-scheme:dark;--bg:#111;--panel:#191919;--card:#222;--active:#2c2c2c;--line:#292929;--fg:#f2f2f2;--muted:#a0a0a0;--accent:#fff}
+*{box-sizing:border-box}[hidden]{display:none!important}:root{color-scheme:dark;--bg:#111;--panel:#191919;--card:#222;--active:#2c2c2c;--line:#292929;--fg:#f2f2f2;--muted:#a0a0a0;--accent:#fff}
 .light{color-scheme:light;--bg:#f6f6f6;--panel:#fff;--card:#eee;--active:#dedede;--line:#ddd;--fg:#191919;--muted:#646464;--accent:#111}
-body{margin:0;background:var(--bg);color:var(--fg);font:13px/1.5 Inter,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;display:flex;height:100vh}
+body{margin:0;background:var(--bg);color:var(--fg);font-variant-numeric:tabular-nums;display:flex;height:100vh}
 aside{width:198px;flex:none;display:flex;flex-direction:column;border-right:1px solid var(--line);padding:0 12px 16px;overflow:auto;background:var(--panel)}
 .brand{font-size:15px;font-weight:650;letter-spacing:-.4px;display:flex;gap:9px;align-items:center;padding:0 6px;min-height:72px;margin-bottom:16px}
 .logo{background:var(--accent);color:var(--bg);border-radius:8px;width:29px;height:29px;display:flex;align-items:center;justify-content:center}
@@ -27,7 +27,7 @@ small,.muted,th,.axis{color:var(--muted);font-size:12px;font-weight:400}
 .metrics{grid-template-columns:repeat(4,minmax(0,1fr))}
 .split{grid-template-columns:minmax(0,1.95fr) minmax(0,1fr)}
 article,.box{min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px}
-article{animation:appear .2s ease-out}article.full{grid-column:1/-1}
+article.full{grid-column:1/-1}
 @keyframes appear{from{opacity:.55;transform:translateY(2px)}}
 .metric{font-size:26px;letter-spacing:-.8px;font-weight:600;line-height:1.25;margin:10px 0 4px;overflow-wrap:anywhere}
 .metric.sm{font-size:20px;letter-spacing:-.4px}.badge{background:var(--active);font-size:11px;color:var(--fg);border-radius:5px;padding:3px 6px;white-space:nowrap}
@@ -55,11 +55,7 @@ canvas{display:block;width:min(100%,520px);margin:0 auto 18px;border-radius:10px
 @media(max-width:1080px){aside{width:64px;padding:0 8px}nav button{justify-content:center}.brand{justify-content:center}.wide,nav span,.foot{display:none}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:800px){.grid:not(.metrics){grid-template-columns:1fr}header,section{padding:14px}.grid{gap:9px}article{padding:13px}.metric{font-size:21px}aside{width:50px;padding:0 4px}header{justify-content:flex-start}.actions{gap:5px}}
 @media(max-width:480px){.metrics{grid-template-columns:1fr}aside{width:44px}button,select{padding:6px}.brand{padding:0}.plot{padding-left:32px}}
-@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-
-nav button{padding:7px 10px;margin-bottom:3px;min-height:35px}
-nav button[data-act=nav9],nav button[data-act=nav7]{margin-top:12px}
-.brand{min-height:62px;margin-bottom:8px}.xtabs{margin-bottom:14px}.xnote{margin:14px 0 0}.compareCards{grid-template-columns:repeat(auto-fit,minmax(min(218px,100%),1fr))}
+.xtabs{margin-bottom:14px}.xnote{margin:14px 0 0}.compareCards{grid-template-columns:repeat(auto-fit,minmax(min(218px,100%),1fr))}
 .ratio{background:var(--active);height:7px;overflow:hidden;border-radius:4px;margin:12px 0 5px}.ratio div{background:var(--fg);height:100%}
 .tracklist,.rankList{overflow:auto;max-height:62vh}.tracklist details{border-bottom:1px solid var(--line);padding:10px 0}.tracklist summary{display:flex;gap:12px;cursor:pointer}.tracklist summary:before{content:'+'}.tracklist details[open] summary:before{content:'−'}
 .rankList th{cursor:default}.compareCards .item{overflow-wrap:anywhere;gap:5px}.compareCards b{font-size:12px}
@@ -87,13 +83,9 @@ td .portrait,h1 .portrait{margin-right:9px}
 dialog:has(#syncMetrics){width:min(540px,95vw);max-height:94vh;overflow:auto}
 aside{padding-bottom:10px;overflow:hidden}
 nav{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;padding:0 3px}
-nav button{padding:8px 10px;min-height:35px;margin-bottom:3px;gap:11px;border-radius:9px}
-nav button.on{background:color-mix(in srgb,var(--accent) 10%,var(--panel))}
-.brand{padding:0 12px;min-height:65px;margin-bottom:6px}
 .foot{flex:none;padding:12px 13px 4px;display:grid;grid-template-columns:16px 1fr;gap:11px;align-items:start;border-top:1px solid var(--line);margin-top:8px;color:var(--fg)}
 .foot svg{margin-top:2px}.foot small,.goal small{display:block;font-size:11px}
 @media(max-width:1080px){.foot{display:none}.brand{padding:0}nav{padding:0}}
-@media(max-height:820px){nav button{min-height:31px;padding-block:6px}nav button[data-act=nav9],nav button[data-act=nav7]{margin-top:7px}}
 .item[data-id],.goal,.racer{border-radius:9px;padding-inline:8px;transition:background .12s}
 .item[data-id],.goal{margin-inline:-6px;border-color:transparent}
 .item[data-id]:hover,.goal:hover,.racer:hover{background:color-mix(in srgb,var(--accent) 7%,var(--panel));border-color:transparent}
@@ -105,7 +97,7 @@ tr[data-id] td:first-child{border-radius:9px 0 0 9px}tr[data-id] td:last-child{b
 .jump:hover,.star.pinned{color:var(--accent);background:var(--active)}.star{font-size:18px}
 .goal{cursor:pointer}.goal>b{min-width:55px}.favorites{margin-bottom:16px}.favorites button{max-width:230px}
 #scope{border-radius:9px}header{padding:12px 23px;flex-shrink:0}header .actions{min-width:0}
-section[aria-busy]{cursor:progress;opacity:.72}
+section[aria-busy]{cursor:progress}
 main:has(section[aria-busy]) header{position:relative}
 main:has(section[aria-busy]) header:after{content:'';position:absolute;bottom:0;left:0;width:25%;height:2px;background:var(--accent);animation:waiting 1.35s infinite ease-in-out alternate}
 @keyframes waiting{to{left:75%}}
@@ -120,7 +112,6 @@ dialog:has(#chatPane){width:min(640px,95vw);max-height:92vh;overflow:auto}
 .swatch:hover,.swatch[aria-pressed=true]{background:var(--tint);background-clip:content-box;border-color:var(--tint)}
 :root[data-soft=yes] article,:root[data-soft=yes] dialog{border-radius:19px}
 :root[data-soft=yes] button:not(.swatch){border-radius:16px}
-:root[data-size=dense] article{padding:12px}:root[data-size=dense] .grid{gap:9px}
 :root[data-size=large] body{font-size:15px}:root[data-size=large] small{font-size:13px}
 #flakes{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:20}
 #flakes i{position:absolute;top:-8px;aspect-ratio:1;border-radius:50%;background:var(--accent);opacity:.45;animation:fall linear infinite}
@@ -135,7 +126,7 @@ dialog:has(#chatPane){width:min(640px,95vw);max-height:92vh;overflow:auto}
 .calYear button{padding:0;min-height:14px;min-width:0;border-radius:3px}
 progress{display:block;width:100%;height:8px;margin:12px 0;accent-color:var(--accent)}
 #toast{pointer-events:none;max-width:min(420px,86vw);overflow-wrap:anywhere}.calGrid{margin-bottom:10px}.calGrid button{--max:35%}article:has(.calGrid){margin-bottom:16px}
-.boardTools{margin:0 0 12px}.board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;grid-auto-flow:row dense}
+.board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;grid-auto-flow:row dense}
 .widget{min-width:0}.widget article{height:100%}.widget .metrics{margin-bottom:0}
 .span2{grid-column:span 2}.span4{grid-column:1/-1}
 #tileList{max-height:53vh;overflow:auto}#tileList .item{cursor:grab}#commandItems{display:grid;gap:4px}#commandItems button{justify-content:flex-start}
@@ -143,13 +134,10 @@ progress{display:block;width:100%;height:8px;margin:12px 0;accent-color:var(--ac
 @media(max-width:640px){.board{display:block}.widget{margin-bottom:10px}}
 [data-private] :is(.jump,[data-act=import],[data-act=open],[data-act=makeSnapshot],[data-act^=restoreDb],[data-act=schedule],#schedule,[data-act=healthExport],[data-act=addnotes],[data-act=addgoals]){display:none!important}
 @media(min-width:1081px){aside{width:218px}nav button span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
-@media(max-height:880px){nav button{min-height:28px;padding-block:4px;margin-bottom:2px}.brand{min-height:56px}}
-@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .eraStrip{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(265px,33%);overflow-x:auto;gap:12px;padding:12px 0;scroll-snap-type:x proximity}
 .eraStrip:has(article:only-child){grid-auto-columns:100%}.eraStrip:has(article:nth-child(2):last-child){grid-auto-columns:minmax(265px,49%)}.eraStrip article{scroll-snap-align:start;background:var(--bg)}.eraStrip h2{margin-top:12px;overflow-wrap:anywhere}
 .eraStrip [data-id]{cursor:pointer}.eraStrip .item span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 article:has(.eraStrip){margin-bottom:14px}
-nav button[data-act=nav9],nav button[data-act=nav7]{margin-top:0}
 nav .navHeading{font-size:11px;font-weight:600;letter-spacing:.04em;min-height:26px;margin-top:5px;color:var(--muted)}
 nav .navHeading svg{width:13px;height:13px}
 #sideRows{max-height:54vh;overflow:auto}
@@ -166,11 +154,11 @@ header,header .row,header .actions{flex-wrap:wrap}
 #wSelect label{display:inline-flex;align-items:center;gap:5px;margin:5px;flex-wrap:wrap}
 #wizard [hidden]{display:none}
 #wizard small{display:block;line-height:1.45;margin-top:6px}#wizard label.between{margin:0;padding:7px 0}
-</style>
-<aside><div class="brand"><div class="logo"></div><span class="wide">Gram Analytics</span></div><div id="trail"></div><nav></nav><div class="foot"></div></aside>
+DESIGN_HERE
+</style></head><body>
+<aside><button class="brand" data-act="compact" title="Gram Analytics"><span class="logo"></span><span class="wide">Gram Analytics</span></button><input type="search" id="navFind"><div id="trail"></div><nav></nav><div class="foot"></div></aside>
 <main><header></header><div id="sync" class="between box" style="margin:10px 24px 0;padding:10px 14px" hidden></div><section>Загрузка…</section></main>
-<dialog></dialog><div id="tip" hidden></div><div id="toast" hidden></div>
+<dialog></dialog><div id="tip" hidden></div><div role="status" id="toast" hidden></div>
 <script>const icons=ICONS_HERE;
 SCRIPT_HERE
-</script></html>
-
+</script></body></html>

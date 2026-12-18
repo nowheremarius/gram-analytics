@@ -10,11 +10,11 @@ function museumPage(){
  const years={};for(const [d,pair] of Object.entries(D.daily))years[d.slice(0,4)]=(years[d.slice(0,4)]||0)+pair[0]+pair[1];
  const canEdit=!privacy&&period==='all'&&!scope&&!currentGroup;
  return grid(metric(T('Первое событие','First event'),dateStr(first),'history','',true)+metric(T('Пиковый год','Peak year'),peak(years),'trophy')+
- metric(T('Лучший месяц','Peak month'),monthName(peak(D.months)),'calendar-days','',true)+metric(T('Дней подряд','Day streak'),D.streak,'activity'),'metrics')+
+ metric(T('Пиковый месяц','Peak month'),monthName(peak(D.months)),'calendar-days','',true)+metric(T('Дней подряд','Day streak'),D.streak,'activity'),'metrics')+
  panel(T('Эпохи общения','Communication eras'),'<div class="between"><p class="muted">'+(R.manual?T('Свои границы по месяцам','Custom monthly boundaries'):T('Границы зависят от числа сообщений и состава личных контактов в соседних двухмесячных периодах. Пропуски могут изменить результат.','Boundaries depend on message counts and shared contacts in adjacent two-month periods. Missing history can affect the dates.'))+'</p>'+(canEdit?btn('eraEditor',T('Изменить эпохи','Edit eras'),'settings-2'):privacy?'':'<small>'+T('Редактирование доступно за всё время без фильтров','Edit with all dates and no filters')+'</small>')+'</div>'+
  '<div class="eraStrip">'+R.eras.map((x,i)=>{
  const previous=R.eras[i-1];
- return '<article><small>'+dateStr(x.start)+' — '+dateStr(x.until)+'</small><h2>'+esc(x.title||monthName(x.month))+'</h2><div class="metric sm">'+fmt(x.total)+'</div><small>'+fmt(x.days)+T(' дн.',' days')+' · '+fmt(x.total/x.days)+'/d '+(previous?change(x.total/x.days,previous.total/previous.days):'')+'</small>'+
+ return '<article><small>'+dateStr(x.start)+' — '+dateStr(x.until)+'</small><h2>'+esc(x.title||monthName(x.month))+'</h2><div class="metric sm">'+fmt(x.total)+'</div><small>'+fmt(x.days)+T(' дн.',' days')+' · '+fmt(x.total/x.days)+T(' в день ',' per day ')+(previous?change(x.total/x.days,previous.total/previous.days):'')+'</small>'+
  line(T('Пик','Peak'),monthName(x.best)+' · '+fmt(x.peak))+x.leaders.map(([id,n])=>'<div data-id="'+id+'">'+line(names.get(id)||'—',fmt(n))+'</div>').join('')+btn('eraView'+i,T('Открыть период','Open period'),'arrow-up-right')+'</article>'
  }).join('')+'</div>')+
  grid(panel(T('Самые давние контакты','Earliest contacts'),oldest.slice(0,10).map(x=>'<div data-id="'+x.c+'">'+line(x.name,dateStr(iso(new Date(x.first*1000))))+'</div>').join('')||emptyList())+
