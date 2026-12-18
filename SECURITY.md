@@ -1,7 +1,13 @@
-# Reporting a security issue
+# Сообщить об уязвимости
 
-Do not post private data or exploit details in public issues. Use GitHub private vulnerability reporting if the repository offers it. Otherwise ask the maintainer for a private channel without disclosing details.
+Не публикуйте подробности уязвимости в открытом issue. Если на вкладке **Security** доступна кнопка **Report a vulnerability**, отправьте закрытый отчёт. Иначе откройте issue с просьбой указать приватный канал связи. Подробности передайте уже там.
 
-Include the plugin version, platform, impact and steps using synthetic data. Omit database files, exported conversations, credentials, IDs and crash dumps.
+Укажите версии плагина, MawGram и Windows, последствия и способ воспроизведения на вымышленных данных. Не прикладывайте базу, переписку, ID, ключи доступа или дампы памяти.
 
-The plugin relies on the desktop plugin engine, its exteraGram compatibility layer and WebView2. Local data and backups are unencrypted. See [PRIVACY.md](PRIVACY.md).
+## Reporting a vulnerability
+
+Use **Security → Report a vulnerability** if available. Otherwise open an issue asking for a private contact method. Keep vulnerability details out of the public issue.
+
+In private, include the plugin, MawGram and Windows versions, impact and steps to reproduce with sample data. Omit databases, conversations, IDs, credentials and memory dumps.
+
+[Хранение данных](PRIVACY.md) · [Data handling](PRIVACY.md#english)

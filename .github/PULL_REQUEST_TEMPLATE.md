@@ -1,9 +1,9 @@
-## What changed?
+## Changes
 
-Describe the bug or use case. List any changes to stored data or permissions.
+What problem does this solve? Mention any new permissions, stored fields or migration steps.
 
-## Verification
+## Checks
 
-Record the checks you ran and their results. Distinguish the simulated SDK from native MawGram. For a schema change, explain migration and rollback.
+What did you run and what was the result? For interface changes, mention whether you used the WebView tests or MawGram Desktop.
 
-Use only synthetic data in attachments.
+Use sample data in screenshots.

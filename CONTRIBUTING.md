@@ -1,13 +1,26 @@
 # Development
 
-Use Python 3.11–3.12 and Node.js 22. Run these commands from a checkout with a writable parent directory.
+Build from the repository root with Python 3.11 or 3.12. The build and packaging tests write the `.plugin` file one directory above the checkout.
 
 ```sh
 python -B build.py
 python -B -m unittest
-node --check src/web/app.js
 ```
 
-CI checks every JavaScript file. The packaging test rebuilds twice and compares bytes, metadata and embedded resources. On Windows, install Edge and the packages in requirements-dev.txt. Add the desktop exteraGram compatibility module directory to PYTHONPATH and run `python -B tests/smoke.py`. The suite substitutes the native transport and uses temporary storage.
+The packaging test builds twice and compares the files, metadata, embedded resources and license notices. CI also checks each JavaScript file with Node.js 22. To check a file locally, run `node --check src/web/app.js`.
 
-Include synthetic regression cases with fixes. Document schema migrations and rollback steps. Keep local databases and private screenshots out of pull requests.
+## WebView tests
+
+On Windows, install Microsoft Edge and run these commands in PowerShell. Replace the path with your [MawGram](https://github.com/mawwki/MawGram) checkout.
+
+```powershell
+python -m pip install -r requirements-dev.txt
+$env:PYTHONPATH = 'C:\src\MawGram\Telegram\SourceFiles\extera\python'
+python -B tests/smoke.py
+```
+
+The suite uses MawGram’s Python modules, a simulated native transport and temporary storage. Mention any checks you ran in the desktop client separately.
+
+## Changes
+
+Include a regression test for a bug fix. For storage changes, describe migration and rollback. Use synthetic data in examples and screenshots. See [architecture](docs/architecture.md) and [security reporting](SECURITY.md).

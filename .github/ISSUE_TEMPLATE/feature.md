@@ -1,9 +1,10 @@
 ---
 name: Feature request
-about: Describe a workflow that the plugin does not support
+about: Suggest a change to Gram Analytics
 ---
-## What are you trying to do?
 
-## What should change?
+**What are you trying to do?**
 
-Include a synthetic example and describe any new data the feature would need.
+**How would the change help?**
+
+If it needs more data, specify which fields. Use a fictional chat for examples.

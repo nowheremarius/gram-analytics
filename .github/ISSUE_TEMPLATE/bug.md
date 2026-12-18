@@ -1,15 +1,18 @@
 ---
 name: Bug report
-about: Report a reproducible problem
+about: Something in Gram Analytics behaves unexpectedly
 ---
-## Environment
 
-Plugin version, MawGram version and operating system
+Use sample data. Omit chat names, IDs, messages, databases and memory dumps. For vulnerabilities, follow [SECURITY.md](https://github.com/nowheremarius/gram-analytics/blob/main/SECURITY.md).
 
-## Steps
+**Versions**
 
-Use synthetic data. Include the selected dates and import status if relevant.
+Gram Analytics, MawGram and Windows
 
-## Expected and actual behavior
+**How to reproduce**
 
-Do not attach databases, conversations, identifiers, private screenshots or crash dumps. For security issues, see SECURITY.md.
+Include the date range and import status if they affect the result.
+
+**What did you expect?**
+
+**What happened?**
