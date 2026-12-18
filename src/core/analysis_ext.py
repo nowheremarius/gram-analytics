@@ -62,7 +62,7 @@ def conversation_report(db,source,params,period_end,settings=None,detail=False,w
             size+=1
             info['sessions']+=int(size==2)
             info['duration']+=gap
-            if t-start>info['longest']:
+            if not info['longAt'] or t-start>info['longest']:
                 info.update(longest=t-start,longAt=start)
             if size>info['most']:
                 info.update(most=size,mostAt=start)
@@ -140,6 +140,13 @@ def conversation_start(db,a):
     return db.execute('''select min((select m.t from msg m where m.a=h.a and m.c=h.c
                           order by m.t limit 1)) from chat h
                           where h.a=? and h.cat!='channel' ''',(a,)).fetchone()[0]
+
+
+def totals_match(data, stored, excluded):
+    displayed = data['total']
+    daily = sum(map(sum, data['daily'].values()))
+    by_type = sum(item['n'] for item in data['types'].values())
+    return stored == displayed + excluded and displayed == daily == by_type
 
 
 def view_snapshot(st,q,cache):
@@ -299,11 +306,27 @@ def view_snapshot(st,q,cache):
     info=diagnostics(st,a,q.get('verify',False)) if page=='Diagnostics' else None
     if info:
         info.update(rebuilt=getattr(st,'rebuilt',0),hits=getattr(st,'hits',0),cache=len(cache),fragments=len(getattr(st,'fragments',{})))
-        if q.get('verify') and not code and not scope and not q.get('lo') and hi==date.today() and not any(cfg[k] for k in ('hide','exclude','skip')):
-            # Bypass both levels and compare complete statistics with a raw scan.
-            raw,ranks=build_buckets(st,a,lo,hi,cfg)
-            expected=merge_buckets(raw,lo,hi,'',False)
-            info['consistent']=expected==data and ranks==parts.get('ranks') and info['messages']==data['total']+db.execute('select count(*) from msg where a=? and t<?',(a,stamp(lo))).fetchone()[0]==sum(map(sum,data['daily'].values()))==sum(v['n'] for v in data['types'].values())
+        if q.get('verify') and not code:
+            # Count excluded rows independently so a broken aggregate cannot cancel itself.
+            raw, ranks = build_buckets(st, a, lo, hi, st.cfg)
+            expected = merge_buckets(raw, lo, hi, scope, False)
+            conditions = ['t < ?', 't >= ?']
+            args = [a, stamp(lo), stamp(hi + DAY)]
+            for field, items in [('cat', st.cfg['hide']), ('m.c', cfg['exclude']), ('k', cfg['skip'])]:
+                if items:
+                    conditions.append(field + ' in (' + ','.join('?' * len(items)) + ')')
+                    args.extend(items)
+            excluded = db.execute(
+                'select count(*) from msg m join chat using(a,c) where a=? and (' +
+                ' or '.join(conditions) + ')', args).fetchone()[0]
+            actual = dict(data, prev=None, rows=[
+                {k:v for k,v in row.items() if k!='prev'} for row in data['rows']])
+            info['excluded'] = excluded
+            info['consistent'] = (
+                all(expected[k] == value for k, value in actual.items())
+                and ('ranks' not in parts or parts['ranks'] == ranks)
+                and totals_match(data, info['messages'], excluded)
+            )
     details=None
     if not q.get('private') and (page=='Messages' or code) and data['rows']:
         excluded=list(cfg['skip'])

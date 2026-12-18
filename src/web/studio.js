@@ -38,7 +38,7 @@ function healthPage(){
  grid(panel(T('Хранилище','Storage'),line('Gram Analytics',h.build)+line('SQLite',h.sqlite+' · '+h.mode)+line(T('Схема','Schema'),h.schema)+
  line(T('Диагностика, мс','Diagnostics, ms'),fmt(h.ms))+line(T('Запросы в очереди','Queued views'),h.views)+line(T('Очередь событий','Event queue'),h.queue)+
  line(T('Кэш · сводки / чаты','Cache · views / chats'),h.cache+' / '+h.fragments)+line(T('Блоки · кэш / расчёт','Blocks · hits / builds'),fmt(h.hits)+' / '+fmt(h.rebuilt))+line('SQLite quick_check',check(h.checked))+
- line(T('Проверить итоги за всё время','Check all-time totals'),check(h.consistent))+
+ line(T('Итоги выборки','Selection totals'),check(h.consistent))+(h.excluded!=null?line(T('Вне выборки','Outside selection'),fmt(h.excluded)):'')+
  '<div class="row">'+btn('verifyDb',T('Проверить','Check'),'check')+btn('healthExport','JSON','download')+btn('refresh',T('Сбросить кэш','Clear cache'))+'</div>')+
  panel(T('Импорт аккаунта','Account import'),line(T('Сохранённые позиции','Saved checkpoints'),q.saved)+line(T('Не завершено','Unfinished'),q.pending)+
  line(T('Повреждено','Invalid'),q.invalid)+line(T('Чаты без позиции импорта','Chats without a checkpoint'),q.missing)+line(T('Последний полный импорт','Last full import'),q.last?when(q.last):'—')+
