@@ -54,12 +54,16 @@ def enrich(row,msg):
 def message_details(db,a,data):
     participants,stickers,packs,counts=Counter(),Counter(),Counter(),Counter()
     known=sent=received=chosen_samples=authors=identified=0
-    for peer in data['rows']:
-        # Seek the sparse table before looking up message metadata.
-        for author,sticker,pack,raw,out in db.execute('''select d.author,d.sticker,d.pack,d.reactions,m.o
+    # Batch bounded lists to stay below the legacy SQLite parameter limit.
+    peers = [row['c'] for row in data['rows']]
+    for pos in range(0, len(peers), 500):
+        batch = peers[pos:pos+500]
+        marks = ','.join('?'*len(batch))
+        query = f'''select d.author,d.sticker,d.pack,d.reactions,m.o
           from msg_extra d cross join msg m on m.a=d.a and m.c=d.c and m.id=d.id
-          where d.a=? and d.c=? and m.t>=? and m.t<?''' + data['where'],
-          (a,peer['c'],data['start'],data['end'],*data['excluded'])):
+          where d.a=? and d.c in ({marks}) and m.t>=? and m.t<?''' + data['where']
+        args = (a, *batch, data['start'], data['end'], *data['excluded'])
+        for author,sticker,pack,raw,out in db.execute(query, args):
             if author:
                 authors+=1
                 participants[author]+=1

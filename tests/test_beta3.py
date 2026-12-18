@@ -71,3 +71,61 @@ class Invariants(unittest.TestCase):
         result=relationship(data,info,[0,0,1,0,0,0,0])
         self.assertIsNone(result['score'])
         self.assertEqual(relationship(data,info,[0,0,1,0,0,1,0])['score'],100)
+
+
+class CacheTests(unittest.TestCase):
+    def test_budget_and_lru(self):
+        cache = ViewCache()
+        for i in range(12):
+            cache[i] = [date.today(), i]
+        cache.get(0)
+        cache[12] = []
+        self.assertNotIn(1, cache)
+        self.assertIn(0, cache)
+        cache.limit = 256
+        cache[13] = ['x'*500]
+        self.assertNotIn(13, cache)
+        self.assertLessEqual(sum(cache.sizes.values()), cache.limit)
+        cache.clear()
+        self.assertFalse(cache.sizes)
+
+    def test_persistent(self):
+        import tempfile
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'analytics.db')
+            st = Store(path)
+            st.reader = True
+            st.publisher = publisher = sqlite3.connect(path)
+            q = dict(page='Overview', a=7, active=7)
+            try:
+                st.add([event(7, 'u1', 'person', 'Alice', 1, int(time.time()), True, 'text')])
+                expected = view_snapshot(st, q, ViewCache())['data']
+                self.assertEqual(st.db.execute('select count(*) from summary').fetchone()[0], 1)
+                st.db.close()
+                st = Store(path)
+                st.reader = True
+                with patch('analysis_ext.build_buckets', side_effect=AssertionError):
+                    self.assertEqual(view_snapshot(st, q, ViewCache())['data'], expected)
+                with st.db:
+                    st.db.execute("update summary set payload='invalid'")
+                self.assertEqual(view_snapshot(st, q, ViewCache())['data'], expected)
+                self.assertEqual(view_snapshot(st, dict(q,a=8,active=8), ViewCache())['data']['total'],0)
+                st.configure_account(7, dict(exclude=['u1']))
+                self.assertEqual(view_snapshot(st, q, ViewCache())['data']['total'],0)
+                st.configure_account(7,{})
+                st.add([event(7,'u1','person','Alice',2,int(time.time()),False,'text')])
+                self.assertEqual(view_snapshot(st,q,ViewCache())['data']['total'],2)
+            finally:
+                publisher.close()
+                st.db.close()
+
+    def test_filtered_report_key(self):
+        st = Store(':memory:')
+        self.addCleanup(st.db.close)
+        st.add([event(1,'u1','person','A',1,int(time.time()),False,'text')])
+        self.assertEqual(st.report(1,date.today(),date.today())['total'],1)
+        st.cfg=options(dict(exclude=['u1']))
+        self.assertEqual(st.report(1,date.today(),date.today())['total'],0)
+
+

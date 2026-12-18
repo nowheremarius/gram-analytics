@@ -3,7 +3,7 @@ from health import *
 from collections import deque
 from queue import Queue, Empty
 from android_utils import run_on_ui_thread
-from client_utils import get_user_config, get_messages_controller, send_request
+from client_utils import get_user_config, send_request
 from org.telegram.tgnet import TLRPC
 
 

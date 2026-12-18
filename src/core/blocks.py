@@ -52,13 +52,20 @@ def decode_block(blob):
 
 def partitioned(st,a,c,cat,name,begin,end,skip,rev,empty,compute,merge):
     db=st.db
+    # Fewer than 128 rows can never produce a persistent block. Probe the
+    # clustered key, then skip block lookups and an extra merge for tiny chats.
+    first = db.execute('''select id, exists(select 1 from msg where a=? and c=? limit 1 offset 127)
+                          from msg where a=? and c=? order by id limit 1''', (a,c,a,c)).fetchone()
+    if not first or not first[1]:
+        return compute(db,a,c,cat,name,begin,end,' and +t>=? and +t<? order by id',skip)
     result=[empty(),empty()]
     monthly={}
     epoch=st.parts_key[2]
     tag=json.dumps([FORMAT,BLOCK,zone_key(),cat,sorted(skip),st.partial_end]+([begin] if cat=="channel" else []))
     cursor=0
     while cursor<=MAX_ID:
-        row=db.execute('select id from msg where a=? and c=? and id>=? order by id limit 1',(a,c,cursor)).fetchone()
+        row = first if not cursor else db.execute(
+            'select id from msg where a=? and c=? and id>=? order by id limit 1', (a,c,cursor)).fetchone()
         if not row:
             break
         part=row[0]//BLOCK

@@ -1,3 +1,5 @@
+from hashlib import sha256
+from collections import OrderedDict
 from core import *
 from details import *
 from blocks import *
@@ -149,6 +151,91 @@ def totals_match(data, stored, excluded):
     return stored == displayed + excluded and displayed == daily == by_type
 
 
+class ViewCache(OrderedDict):
+    # Limit serialized payload in addition to the 12-view working set. The
+    # expanded Python objects cost more than their JSON representation.
+    limit = 8 * 1024 * 1024
+
+    def get(self, key, default=None):
+        if key in self:
+            self.move_to_end(key)
+        return super().get(key, default)
+
+    def __init__(self):
+        super().__init__()
+        self.sizes = {}
+
+    def __setitem__(self, key, value):
+        super().__setitem__(key, value)
+        self.move_to_end(key)
+        self.resize(key)
+
+    def __delitem__(self, key):
+        self.sizes.pop(key, None)
+        super().__delitem__(key)
+
+    def clear(self):
+        self.sizes.clear()
+        super().clear()
+
+    def pop(self, key):
+        self.sizes.pop(key, None)
+        return super().pop(key)
+
+    def resize(self, key):
+        if key not in self:
+            return
+        size = len(json.dumps(self[key], default=str, separators=(',', ':')))
+        self.sizes[key] = size + len(str(key))*2
+        if self.sizes[key] > self.limit:
+            del self[key]
+        while len(self)>12 or sum(self.sizes.values()) > self.limit:
+            del self[next(iter(self))]
+
+
+def overview_token(db, key, lo):
+    schema = db.execute('pragma user_version').fetchone()[0]
+    return sha256(repr(('beta3', schema, FORMAT, key, lo)).encode()).hexdigest()
+
+
+def load_overview(db, account, token):
+    row = db.execute('select payload from summary where key=? and length(payload)<=524288',
+                     ('overview:'+str(account),)).fetchone()
+    if row:
+        try:
+            saved, checksum, payload = json.loads(row[0])
+            if saved == token and sha256(payload.encode()).hexdigest() == checksum:
+                data = json.loads(payload)
+                if totals_match(data, data['total'], 0):
+                    return data
+        except (TypeError, ValueError, KeyError, AttributeError):
+            return None
+
+
+def save_overview(st, account, token, data, epoch, revisions):
+    db = getattr(st, 'publisher', None)
+    if db is None or not data['total'] or len(data['rows'])>3000:
+        return
+    payload = json.dumps(data, ensure_ascii=False, separators=(',', ':'))
+    body = json.dumps([token, sha256(payload.encode()).hexdigest(), payload], ensure_ascii=False)
+    if len(body.encode())>524288:
+        return
+    try:
+        with db:
+            db.execute('begin immediate')
+            current = tuple(json.loads(row[0]) if row else 0 for row in
+                            (db.execute('select v from kv where k=?',(k,)).fetchone()
+                             for k in ('epoch:*', 'epoch:'+str(account))))
+            if current != epoch or dict(db.execute('select c,v from revision where a=?',(account,))) != revisions:
+                return
+            db.execute('replace into summary values(?,?)', ('overview:'+str(account),body))
+            db.execute("delete from summary where key glob 'overview:*' and rowid not in "
+                       "(select rowid from summary where key glob 'overview:*' order by rowid desc limit 4)")
+    except sqlite3.OperationalError:
+        # Optional cache. Import can hold the writer lock.
+        return
+
+
 def view_snapshot(st,q,cache):
     # A short WAL read transaction supplies a consistent snapshot without blocking import.
     a=q['a']
@@ -177,15 +264,16 @@ def view_snapshot(st,q,cache):
     if scope:
         st.cfg['hide']=[k for k in CATEGORIES if k!=scope or k in cfg['hide']]
     accounts=sorted({x[0] for x in db.execute('select distinct a from chat')}|({q['active']} if q['active'] else set()))
-    if a not in accounts and accounts:
-        return view_snapshot(st,dict(q,a=accounts[0]),cache)
+    if a and a not in accounts:
+        raise ValueError('account')
     hi=date.fromisoformat(q['hi']) if q.get('hi') else date.today()
     lo=date.fromisoformat(q['lo']) if q.get('lo') else None
-    if not lo:
+    if not lo and page!='Settings':
         first=conversation_start(db,a) if not code and scope!='channel' else None
         if first is None:
             first=db.execute('select min(t) from msg where a=?',(a,)).fetchone()[0]
         lo=min(hi,datetime.fromtimestamp(first).date()) if first else hi
+    lo=lo or hi
     if lo>hi or lo.year<2013 or hi>date.today()+366*DAY:
         raise ValueError('date')
     now=time.time()
@@ -199,6 +287,17 @@ def view_snapshot(st,q,cache):
         cache.clear()
         st.fragments={}
     entry=None if page=='Settings' else cache.get(key)
+    token=None
+    if (not entry and page=='Overview' and not any(q.get(k) for k in
+            ('private','group','lo','c','scope','syncing')) and hi==date.today()):
+        token=overview_token(db,key,lo)
+        saved=None if q.get('fresh') else load_overview(db,a,token)
+        if saved is not None:
+            # Only the numeric view is reused. Re-read settings, checkpoints,
+            # coverage and job state from this transaction on every request.
+            st.from_disk=True
+            entry=(now,saved,{})
+            cache[key]=entry
     if not entry or now-entry[0]>900:
         initial={}
         if not code and not q.get('lo') and page!='Settings':
@@ -226,6 +325,8 @@ def view_snapshot(st,q,cache):
         if not q.get('lo') and page!='Settings':
             first=min(data['daily'],default=str(hi))
             data.update(lo=first,days=(hi-date.fromisoformat(first)).days+1)
+        if token:
+            save_overview(st,a,token,data,epoch,rev)
         entry=(now,data,initial)
         if page!='Settings':
             if len(cache)>=12:
@@ -233,7 +334,8 @@ def view_snapshot(st,q,cache):
             cache[key]=entry
     cached,data,parts=entry
     lo=date.fromisoformat(data['lo'])
-    if page=='Reports' and lo.year>2013 and not code and 'yearBefore' not in parts:
+    if (page=='Reports' and lo.year>2013 and not code and 'yearBefore' not in parts
+            and lo.month==1 and lo.day==1 and hi==date(lo.year,12,31)):
         parts['yearBefore']=st.report(a,date(lo.year-1,1,1),date(lo.year-1,12,31),compare=False)['total']
     if page=='Reports':
         data=dict(data,yearBefore=parts.get('yearBefore'))
@@ -249,6 +351,8 @@ def view_snapshot(st,q,cache):
             parts.update(extended_report(st,data,a,lo,hi,code,'Milestones'))
         else:
             parts.update(extended_report(st,data,a,lo,hi,code,page))
+        if isinstance(cache,ViewCache):
+            cache.resize(key)
     model=model_settings(st.get('model:'+str(a),{}))
     if code and model['enabled'] and code in parts.get('social',{}):
         model['history']=parts['social'][code].get('scoreHistory',[])
@@ -274,7 +378,11 @@ def view_snapshot(st,q,cache):
         lexicon.update(samples=totals.pop('@sample',0),tokens=totals.most_common())
     extras=journal(st,a,data,page)
     if page=='Calendar':
-        extras['anomalies']=anomalies(data)
+        if 'anomalies' not in parts:
+            parts['anomalies']=anomalies(data)
+            if isinstance(cache, ViewCache):
+                cache.resize(key)
+        extras['anomalies']=parts['anomalies']
     if page=='Pulse' and not code:
         nowdt=datetime.now()
         hour=int(nowdt.replace(minute=0,second=0,microsecond=0).timestamp())
@@ -337,6 +445,8 @@ def view_snapshot(st,q,cache):
         if parts.get('metadata_token')!=token:
             parts['metadata']=message_details(db,a,dict(rows=data['rows'],start=stamp(lo),end=stamp(hi+DAY),excluded=excluded,where=where))
             parts['metadata_token']=token
+            if isinstance(cache,ViewCache):
+                cache.resize(key)
         details=parts['metadata']
     templates=st.get('templates:'+str(a),[]) if page=='Reports' and not q.get('private') else []
     metaResume=bool(code and not q.get('private') and st.get(metadata_key(a,code,lo,hi)))
@@ -363,6 +473,11 @@ def build_buckets(st,a,lo,hi,cfg,rev=None):
     peers={c:(cat,name or c) for c,cat,name in db.execute('select c,cat,name from chat where a=?',(a,))
            if cat not in cfg['hide'] and c not in cfg['exclude']}
     skip=set(cfg['skip'])
+    # Reuse local calendar conversion across dialogs in this scan only.
+    calendar = {}
+    def compute(*args):
+        return dialog_buckets(*args, calendar=calendar)
+
     blocks={}
     ranks={}
     begin,end=stamp(lo),stamp(hi+DAY)
@@ -380,11 +495,12 @@ def build_buckets(st,a,lo,hi,cfg,rev=None):
         hit=st.fragments.get(code) if token else None
         if hit and hit[0]==token:
             _,pair,monthly=hit
+            st.fragments[code]=st.fragments.pop(code)
         else:
             if token and hi==date.today() and not getattr(st,'verify_raw',False):
-                pair,monthly=partitioned(st,a,code,cat,name,begin,end,skip,token[0],empty_bucket,dialog_buckets,accumulate)
+                pair,monthly=partitioned(st,a,code,cat,name,begin,end,skip,token[0],empty_bucket,compute,accumulate)
             else:
-                pair,monthly=dialog_buckets(db,a,code,cat,name,begin,end,bounds,skip)
+                pair,monthly=compute(db,a,code,cat,name,begin,end,bounds,skip)
             if token:
                 st.fragments[code]=(token,pair,monthly)
         for month,(inc,out) in monthly.items():
@@ -397,7 +513,7 @@ def build_buckets(st,a,lo,hi,cfg,rev=None):
         cells=0
         for key in reversed(list(st.fragments)):
             _,pair,_=st.fragments[key]
-            cells+=64+sum(len(b['daily']) for b in pair)
+            cells+=160+sum(len(b['daily']) for b in pair)
             if key not in peers or cells>275000:
                 del st.fragments[key]
     for rows in ranks.values():
@@ -439,7 +555,7 @@ def merge_buckets(blocks,lo,hi,scope,media):
     return data
 
 
-def dialog_buckets(db,a,code,cat,name,begin,end,bounds,skip,limits=()):
+def dialog_buckets(db,a,code,cat,name,begin,end,bounds,skip,limits=(),calendar=None):
     both,media=empty_bucket(),empty_bucket()
     counts=[0,0]
     files=[0,0]
@@ -456,9 +572,17 @@ def dialog_buckets(db,a,code,cat,name,begin,end,bounds,skip,limits=()):
             continue
         hour=t//3600
         if hour_cache!=hour:
-            dt=datetime.fromtimestamp(t)
-            hour_cache=hour if dt.minute*60+dt.second==t%3600 else -1
-            d,h,wd=str(dt.date()),dt.hour,dt.weekday()
+            slot = calendar.get(hour) if calendar is not None else None
+            if slot is None:
+                dt = datetime.fromtimestamp(t)
+                d,h,wd = str(dt.date()),dt.hour,dt.weekday()
+                # Fractional offsets can cross a date boundary inside one UTC hour.
+                hour_cache = hour if dt.minute*60+dt.second == t%3600 else -1
+                if hour_cache == hour and calendar is not None and len(calendar)<16384:
+                    calendar[hour]=(d,h,wd)
+            else:
+                d,h,wd=slot
+                hour_cache=hour
             day=both['daily'].setdefault(d,[0,0])
             media_day=None
             heat=both['heat'][wd]

@@ -1,7 +1,4 @@
-import base64
-import csv
 import json
-import os
 import re
 import sqlite3
 import time
@@ -28,7 +25,7 @@ def label(value):
 
 def options(values):
     result = dict(DEFAULT,collectHidden=values.get('collectHidden') is True)
-    for key, allowed in [('lang', ('ru','en')), ('theme', ('dark','light')), ('days',(0,30,90,180,365,730)), ('pause',(True,False))]:
+    for key, allowed in [('lang', ('ru','en')), ('theme', ('dark','light','graphite')), ('days',(0,30,90,180,365,730)), ('pause',(True,False))]:
         if values.get(key) in allowed:
             result[key] = values[key]
     for key, allowed in [('hide',CATEGORIES), ('skip',KINDS)]:
@@ -187,7 +184,8 @@ class Store:
                         self.put('incomplete:'+str(a),True)
                         self.db.execute('delete from chat where a=? and not exists(select 1 from msg where a=chat.a and c=chat.c)',(a,))
                         self.invalidate(a)
-            self.db.execute('delete from summary')
+            # Versioned overview snapshots validate the account revisions on read.
+            self.db.execute("delete from summary where key not glob 'overview:*'")
 
     def orphans(self):
         self.db.execute('delete from chat where not exists(select 1 from msg where a=chat.a and c=chat.c)')
@@ -527,7 +525,7 @@ class Store:
     def report(self,a,lo,hi,c='',media=False,compare=True):
         if hi<lo or lo<date(2013,1,1) or hi>date.today()+DAY*366:
             raise ValueError('range')
-        key = json.dumps([a,str(lo),str(hi),c,media,compare,time.tzname,time.timezone])
+        key = json.dumps([a,str(lo),str(hi),c,media,compare,time.tzname,time.timezone,self.cfg])
         hit = None if getattr(self,"reader",False) else self.db.execute('select payload from summary where key=?',(key,)).fetchone()
         if hit:
             return json.loads(hit[0])
