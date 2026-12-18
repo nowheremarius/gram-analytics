@@ -1,23 +1,53 @@
-# Data handling
+# Данные и конфиденциальность
 
-The plugin keeps analytics.db in its MawGram data directory. Account and chat IDs, names, message IDs, timestamps, direction, length, word count, attachment details and activity flags can identify people. Group authors, reaction counts and sticker IDs are stored when available. Notes, goals, category names and template names may contain personal information.
+[English](#english)
 
-The database does not store message bodies or media files. History requests and previews receive message content through MawGram. The optional dictionary counts a fixed list of words and emoji locally. Turning it off deletes the current account’s counts. Existing backup files remain. Profile pictures are held in memory.
+Gram Analytics хранит статистику в `analytics.db` в каталоге плагина MawGram. База, резервные копии и экспортированные файлы не зашифрованы.
 
-Privacy mode masks visible names and removes chat IDs from CSV and JSON. Dates and counts can still identify people. Hiding names on a report card only affects that card. Check every export before sharing it.
+## Что хранится
 
-SQLite backups include all accounts. The database, backups and exports are unencrypted. Keep them out of source control. Scheduled backups retain the three most recent automatic copies. Manual copies are managed separately.
+- Имена и ID аккаунтов и чатов, ID сообщений, время, направление, длина текста, число слов, сведения о вложениях, ответах, правках и пересылках.
+- ID авторов в группах, стикеров и наборов, сведения о реакциях, если Telegram их передал.
+- Настройки, даты сбора, выбранные чаты, позиции импорта, заметки, цели, категории и шаблоны отчётов.
 
-Collection preferences include selected chat IDs and dates. Personal mode receives group pages from Telegram before filtering them on the device. Changing collection modes preserves existing messages. A date range also limits live collection. Review the range when you want to collect newer activity.
+При импорте и просмотре переписки MawGram получает содержимое сообщений от Telegram. Плагин не записывает в базу тексты сообщений и медиафайлы. Аватарки хранятся в памяти.
 
-# Хранение данных
+Локальный словарь по умолчанию выключен. Он считает слова и эмодзи из фиксированного списка. При отключении плагин удаляет счётчики выбранного аккаунта. Уже созданные копии сохраняются.
 
-Плагин хранит в analytics.db имена, ID аккаунтов, чатов и сообщений, даты, направление сообщений, их длину и число слов. Если Telegram передал дополнительные поля, в базе могут быть ID авторов групп, стикеров и наборов, сведения о реакциях и вложениях. В заметках и названиях категорий тоже могут быть личные сведения.
+## Границы сбора
 
-При импорте и просмотре чата MawGram получает текст сообщений. Плагин не записывает в базу тексты переписки и медиафайлы. Аватарки остаются в оперативной памяти. Словарь по умолчанию выключен. При отключении удаляются его счётчики для выбранного аккаунта. Ранее сделанные копии сохраняются.
+**Полный режим** включает доступные чаты, в том числе архив. **Персональный** сохраняет личные диалоги и только ваши сообщения в группах, пропуская каналы. Плагин получает страницы групповой истории и фильтрует их на компьютере. В **выборочном режиме** можно указать чаты, категории, исключения и отключить дополнительные метаданные.
 
-Режим приватности заменяет имена и убирает ID чатов из CSV и JSON. По точным датам и числам всё ещё можно узнать человека. Проверьте файл перед отправкой.
+При смене режима прежние записи остаются. Фиксированный диапазон дат действует и на новые сообщения. Сокращение срока хранения может удалить старые записи.
 
-Копии SQLite содержат данные всех аккаунтов. База и выгруженные файлы не зашифрованы. Плагин оставляет три последние автоматические копии. Копии, созданные вручную, хранятся отдельно.
+## Перед отправкой отчёта
 
-В настройках сбора сохраняются ID выбранных чатов и даты. В персональном режиме плагин получает страницы истории групп от Telegram и фильтрует сообщения на компьютере. Смена режима сохраняет прежнюю историю. Если задан период, новые сообщения за его пределами в базу не попадут.
+Режим приватности скрывает имена и убирает ID чатов из CSV и JSON. Переключатель на карточке скрывает имена только на этой карточке. По датам и числам иногда можно узнать собеседника. Проверьте файл перед отправкой.
+
+Копии SQLite содержат данные всех аккаунтов. Плагин хранит три последние автоматические копии. Ручными копиями вы управляете сами. [Восстановление](docs/installation.md).
+
+## English
+
+Gram Analytics keeps `analytics.db` in its MawGram plugin directory. The database, backups and exports are unencrypted.
+
+### Stored data
+
+- Account and chat names and IDs, message IDs, timestamps, direction, text length, word count, attachment details, replies, edits and forwards.
+- Group author IDs, sticker and sticker set IDs, and reaction data when Telegram provides them.
+- Settings, collection dates, selected chats, import checkpoints, notes, goals, categories and report templates.
+
+MawGram receives message content from Telegram during imports and previews. The plugin keeps message bodies and media files out of the database. Profile pictures stay in memory.
+
+The optional dictionary counts a fixed list of words and emoji. It starts disabled. Turning it off deletes the selected account’s counts. Existing backups remain intact.
+
+### Collection limits
+
+**Full** includes available history and archived chats. **Personal** keeps private conversations and your own group messages, skipping channels. The plugin receives group history pages before filtering them on your computer. **Selective** lets you choose chats, categories, exclusions and optional metadata.
+
+Switching modes preserves existing records. A fixed date range also applies to new messages. Shortening the retention period can delete older records.
+
+### Sharing and backups
+
+Privacy mode masks names and removes chat IDs from CSV and JSON exports. Hiding names on a report card affects only that card. Dates and counts may still identify someone. Review each export before sharing it.
+
+SQLite backups cover all accounts. The plugin keeps the three most recent automatic backups. You manage manual copies separately. See [recovery instructions](docs/installation.md#english).

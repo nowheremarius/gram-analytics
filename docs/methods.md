@@ -1,51 +1,93 @@
-# How to read the statistics
-
-Each message is keyed by account, chat and message ID. Delivery of the same ID does not increase totals. Deletions require an identifiable chat and account. Missing updates, inaccessible chats and exclusions can leave gaps.
-
-Dates use the computer’s local time zone. Daily averages include days without messages within the selected range. Duration averages use only records with known durations. Reaction totals refer to the message date and the available snapshot. A missing field is not evidence that nobody reacted. Group rankings cover known user IDs.
-
-Reply time uses the last message before a change of speaker within a conversation. A long break can start a new conversation. Settings control the intervals. Messaging activity index combines available measures of activity using adjustable weights. It requires six active days spanning at least 60 days. Each monthly point uses messages up to that date. It cannot establish trust or closeness.
-
 # Как читать статистику
 
-Сообщение учитывается один раз по сочетанию аккаунта, чата и ID. Для удаления нужны сведения о чате и аккаунте. Пропущенные события, исключения и недоступные диалоги влияют на итоги.
+[English](#english)
 
-Даты зависят от часового пояса компьютера. Среднее за день включает дни без сообщений в выбранном периоде. Средняя длительность считается только по известным значениям. Реакции отнесены к дате сообщения. Если Telegram не вернул поле, число реакций неизвестно. В рейтинг группы входят только авторы с доступным ID.
+## История и даты
 
-Время ответа отсчитывается от последнего сообщения перед сменой автора в разговоре. Интервалы можно изменить в настройках. Индекс активности общения использует доступные показатели переписки и выбранные веса. Для расчёта нужны шесть активных дней с промежутком не меньше 60 дней между первым и последним. Каждая точка графика учитывает сообщения до соответствующей даты. Судить о близости или доверии по этому индексу нельзя.
+Одна запись соответствует сочетанию аккаунта, чата и ID сообщения. Повторная доставка не увеличивает счётчик. Чтобы учесть удаление, плагину нужны аккаунт и чат. Пропущенные обновления, исключения и недоступные чаты могут изменить результат.
 
-## Охват и прогноз
+В общей сводке за всё время отсчёт начинается с первого сообщения вне каналов, если оно есть. Старые публикации доступны через фильтр **Каналы** или ручной выбор дат. История группы может начинаться до вашего вступления.
 
-Если есть переписки вне каналов, общая сводка начинается с самой ранней из них. Более ранние публикации доступны в фильтре «Каналы». История группы может начинаться до вашего вступления. В персональном режиме плагин отбирает ваши сообщения из полученных страниц истории групп. Без входящих сообщений нельзя оценить участие остальных собеседников.
+Плагин использует местное время компьютера. В среднем за день учитываются и пустые дни выбранного периода. В среднюю длительность входят только записи с известной длительностью. Реакции относятся к дате сообщения и отражают последний доступный снимок. Если Telegram не передал поле, количество неизвестно. В рейтинг авторов группы входят только известные ID.
 
-Скорость рассчитывается за последние три минуты после возобновления. Для прогноза нужны известный остаток и хотя бы шесть замеров за 15 секунд или дольше. При паузах и сетевых ограничениях прогноз скрывается.
+## Разговоры и ответы
 
-## Coverage and timing
+Разговор включает не менее двух сообщений. По умолчанию пауза свыше 30 минут разделяет разговоры. Время ответа отсчитывается от последнего сообщения перед сменой автора в том же разговоре.
 
-The all-time overview starts with the first non-channel conversation when available. Select Channels to include older posts. Group history may predate membership. A custom period keeps its selected start even on empty days. Dates use the local time zone. Personal mode filters downloaded group pages locally. Missing incoming messages change reply times and participation counts.
+Для инициативы действует отдельный порог. По умолчанию после перерыва от восьми часов плагин учитывает, кто написал первым. Первое сообщение выборки пропускается, поскольку длительность предыдущей паузы неизвестна. Оба порога можно изменить.
 
-The rate uses up to 180 seconds since resume. The estimate needs at least six samples over 15 seconds and known remaining counts. Long gaps, rate limits and pauses suppress the estimate. Telegram can change counts during a scan.
+## Индекс активности общения
 
-## Индекс активности общения / Messaging activity index
+Для расчёта нужны шесть активных дней и не менее 60 дней между первым и последним. Каждая точка на графике использует историю с начала периода до этой даты. Индекс описывает переписку. По нему нельзя судить о близости людей или их намерениях.
 
-Веса по умолчанию — 20, 20, 15, 15, 10, 10, 10. Это настраиваемая описательная шкала. Она не калибрована для психологических выводов. Для каждой доступной компоненты берётся произведение значения на вес. Сумма делится на сумму включённых весов и умножается на 100. Без доступных компонент с положительным весом расчёта нет. Разные наборы доступных компонент ограничивают сравнимость.
+Каждая составляющая лежит в пределах от 0 до 1. Плагин вычисляет среднее с заданными весами, умножает на 100 и округляет. Недоступные значения и нулевые веса исключаются. Если ничего не осталось, индекс не выводится. При сравнении проверьте, какие составляющие доступны.
 
-Default weights are 20, 20, 15, 15, 10, 10 and 10. The rounded weighted mean uses only available components with positive weights and is scaled to 100. Results with different coverage need care. This descriptive scale has no psychological calibration.
+Обозначим медиану промежутков между активными днями через `m`. Длина окна `W = max(30, 2m)` дней, порог длинной паузы `L = max(30, 3m)` дней. В таблице указаны исходные веса.
 
-| Компонента / Term | Расчёт / Calculation |
-|---|---|
-| Ритм / Rhythm | mean(min(g,m)/max(g,m)), g — пауза между активными днями, m — медиана / median active-day gap |
-| Стабильность / Stability | Доля непустых окон / occupied fraction of windows W = max(30, 2m), backwards from end |
-| Инициатива / Initiation | 2 × меньшая доля начал после заданной паузы / twice the smaller share of starts after the configured break |
-| Возвращения / Returns | Завершённые паузы ≥ max(30,3m) / все такие паузы, включая текущую. Completed long gaps divided by all long gaps including an ongoing one |
-| Динамика / Trend | min(1, active days in last W / active days in preceding W), два окна и ненулевое основание / two windows and nonzero denominator |
-| Баланс / Balance | 2 × min(sent, received) / total |
-| Ответы / Replies | mean((median seconds + 1)/(P90 seconds + 1)), ≥10 ответов на сторону / per qualifying side |
+| Показатель | Вес | Расчёт |
+|---|---:|---|
+| Ритм | 20 | Среднее `min(g, m) / max(g, m)` по промежуткам `g` между активными днями. |
+| Стабильность | 20 | Доля окон длиной `W` с сообщениями. Отсчёт от конца периода. |
+| Инициатива | 15 | Удвоенная меньшая доля начатых разговоров. |
+| Возвращения | 15 | Доля завершённых пауз среди всех пауз от `L` дней, включая текущую. |
+| Динамика | 10 | Активные дни за последнее окно, делённые на активные дни за предыдущее, максимум 1. Нужны два окна и ненулевой знаменатель. |
+| Баланс сообщений | 10 | Удвоенная меньшая доля входящих и исходящих. |
+| Стабильность ответов | 10 | Среднее `(медиана + 1) / (P90 + 1)` в секундах по сторонам с десятью ответами и более. |
 
-Прогноз тишины на 7, 30 или 90 дней использует только завершённые интервалы длиннее уже прошедшей паузы. Сравнивается число пауз, превысивших текущий возраст плюс горизонт, с половиной числа подходящих пауз. Требуются хотя бы 10 подходящих пауз и 10 исторических проверок, причём число верных ответов должно превышать базовый прогноз по предыдущему окну. При равенстве голосов правило строгого большинства выдаёт отрицательный результат. Это не оценка намерений.
+## Паузы и распределение сообщений
 
-The 7, 30 and 90 day gap forecasts use a strict majority of completed gaps longer than the elapsed gap. Each historical test uses its own prefix. The model needs at least 10 matching gaps and 10 trials and must beat persistence. It cannot infer intent.
+Для прогноза на 7, 30 или 90 дней плагин выбирает завершённые паузы длиннее текущей. Если больше половины длились дольше текущей паузы плюс выбранный срок, прогноз указывает на продолжение перерыва. При равенстве голосов условие не выполнено. Нужны хотя бы десять похожих пауз и десять проверок на прошлых данных. На каждой проверке используются только известные к тому моменту интервалы. Прогноз показывается, если он чаще верен, чем повтор результата предыдущего окна.
 
-Для концентрации исходящих личных сообщений HHI = (N × Σp² − 1)/(N − 1), где p — доля получателя, N — число получателей. Для одного получателя выбрано 1, при отсутствии исходящих показатель неизвестен. Сохранение контактов за месяц — размер пересечения со списком предыдущего месяца, делённый на размер предыдущего списка. Пустой знаменатель исключается.
+В разделе «Стиль общения» доля сохранившихся контактов равна числу личных чатов, активных в обоих месяцах, делённому на их число в предыдущем месяце. При пустом знаменателе доля неизвестна.
 
-For outgoing private messages, normalized HHI uses recipient shares p and recipient count N. A single recipient is assigned 1. No outgoing sample gives no estimate. Monthly retention divides the intersection by the prior month's active contacts and skips empty denominators.
+Концентрация исходящих личных сообщений рассчитывается как `HHI = (N × Σp² − 1) / (N − 1)`, где `p` — доля сообщений получателю, `N` — число получателей. Для одного получателя значение равно 1. Если исходящих нет, показатель недоступен.
+
+## Время импорта
+
+Прогресс учитывает проверенные сообщения, включая дубликаты и исключённые записи. Скорость рассчитывается максимум за последние три минуты после возобновления. Для оценки времени нужны известный остаток и минимум шесть замеров за 15 секунд или дольше. При паузах и ограничениях Telegram оценка скрывается.
+
+## English
+
+### History and dates
+
+The account, chat and message ID identify a record. Repeated deliveries count once. A deletion needs a known account and chat. Missed updates, exclusions and inaccessible chats can leave gaps.
+
+The all-time overview starts at the first message outside channels if one exists. Select **Channels** or set a date range to include earlier posts. A group’s history may predate your membership.
+
+Dates use your computer’s local time. Daily averages include empty days in the selected period. Duration averages use records with known durations. Reactions reflect the available snapshot and count toward the message date. A missing field means the count is unknown. Group rankings include authors with known IDs.
+
+### Conversations and replies
+
+A conversation contains at least two messages. By default, gaps over 30 minutes separate conversations. Reply time runs from the last message before a change of speaker to the reply within that conversation.
+
+Initiative uses a separate threshold. By default, the first person to write after a gap of at least eight hours gets a start. The first observed message has no known preceding gap and is skipped. Both thresholds are adjustable.
+
+### Messaging activity index
+
+The index requires six active days spanning at least 60 days. Monthly points use only messages from the start of the period through that date. This index describes messaging activity and cannot measure closeness or intent.
+
+The plugin rounds 100 times the weighted mean of available components. Each component ranges from 0 to 1. Missing terms and zero weights drop out. If none remain, the result is unavailable. Check component coverage before comparing scores.
+
+Let `m` be the median gap between active days. The window is `W = max(30, 2m)` days and the long-gap threshold is `L = max(30, 3m)` days. The weights below are defaults.
+
+| Component | Weight | Calculation |
+|---|---:|---|
+| Rhythm | 20 | Mean of `min(g, m) / max(g, m)` across active-day gaps `g`. |
+| Stability | 20 | Fraction of windows of length `W` with messages, counting backwards from the end. |
+| Initiative | 15 | Twice the smaller share of starts. |
+| Returns | 15 | Completed gaps of at least `L` days divided by all such gaps, including the current one. |
+| Trend | 10 | Active days in the last window divided by active days in the previous window, capped at 1. Requires two windows and a nonzero denominator. |
+| Message balance | 10 | Twice the smaller share of sent and received messages. |
+| Reply consistency | 10 | Mean of `(median + 1) / (P90 + 1)` in seconds across participants with at least ten replies. |
+
+### Gaps and message distribution
+
+For a horizon of 7, 30 or 90 days the plugin looks at completed gaps longer than the current one. It predicts continued inactivity only if a strict majority exceeded the current gap plus the horizon. It requires at least ten comparable gaps and ten historical trials. Each trial uses only intervals known at the time. The estimate appears only if it beats the baseline of repeating the previous window’s outcome.
+
+Monthly retention divides the number of private chats active in both months by the number active in the previous month. An empty denominator gives no estimate.
+
+For sent messages in private chats, `HHI = (N × Σp² − 1) / (N − 1)`, where `p` is a recipient’s share and `N` is the recipient count. A single recipient gives 1. Without outgoing messages the index is unavailable.
+
+### Import estimates
+
+Progress counts scanned messages including duplicates and exclusions. Speed uses up to three minutes of activity since the last resume. An estimate requires a known remaining count and at least six samples over 15 seconds or more. Pauses and Telegram rate limits suppress the estimate.
