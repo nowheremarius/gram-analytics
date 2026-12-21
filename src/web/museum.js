@@ -3,10 +3,7 @@ let eraDraft=[];
 function museumPage(){
  const names=new Map(D.rows.map(x=>[x.c,x.name])),first=Object.keys(D.daily).sort()[0];
  const oldest=D.rows.filter(x=>x.cat==='person').sort((x,y)=>x.first-y.first);
- const anniversary=ago(0).slice(5);
- const events=oldest.map(x=>[iso(new Date(x.first*1000)),x.name]).concat((extra().milestones||[]).map(([n,d])=>[d,sent()+' · '+fmt(n)]),
- (R.journal.notes||[]).filter(n=>n.start>=D.lo&&n.start<=D.hi).map(n=>[n.start,n.title]));
- const historic=events.filter(([d])=>d.slice(5)===anniversary&&d<ago(0)).sort((x,y)=>y[0].localeCompare(x[0]));
+ const historic=R.anniversaries||[];
  const years={};for(const [d,pair] of Object.entries(D.daily))years[d.slice(0,4)]=(years[d.slice(0,4)]||0)+pair[0]+pair[1];
  const canEdit=!privacy&&period==='all'&&!scope&&!currentGroup;
  return grid(metric(T('Первое событие','First event'),dateStr(first),'history','',true)+metric(T('Пиковый год','Peak year'),peak(years),'trophy')+
@@ -18,7 +15,10 @@ function museumPage(){
  line(T('Пик','Peak'),monthName(x.best)+' · '+fmt(x.peak))+x.leaders.map(([id,n])=>'<div data-id="'+id+'">'+line(names.get(id)||'—',fmt(n))+'</div>').join('')+btn('eraView'+i,T('Открыть период','Open period'),'arrow-up-right')+'</article>'
  }).join('')+'</div>')+
  grid(panel(T('Самые давние контакты','Earliest contacts'),oldest.slice(0,10).map(x=>'<div data-id="'+x.c+'">'+line(x.name,dateStr(iso(new Date(x.first*1000))))+'</div>').join('')||emptyList())+
- panel(T('Годовщины сегодня','Anniversaries today'),historic.slice(0,30).map(([d,n])=>btn('calDay'+d,dateStr(d)+' · '+n,'','memory')).join('')||emptyList()))+milestonesPanel()
+ panel(T('Ближайшие годовщины','Upcoming anniversaries'),historic.map(x=>{
+ const remaining=x.days===0?T('Сегодня','Today'):x.days===1?T('Завтра','Tomorrow'):T('Дней до даты: ','Days until: ')+fmt(x.days);
+ return `<button class="item anniversary" data-id="${x.c}">${avatar(x.c,x.name)}<span class="grow"><b>${esc(x.name)}</b><small>${dateStr(x.first)} → ${dateStr(x.next)} · ${T('Лет','Years')}: ${x.years}</small></span><span>${remaining}<small>${T('Сообщений','Messages')}: ${fmt(x.count)}</small></span></button>`
+ }).join('')+(historic.length?`<p class="muted">${T('По первому доступному сообщению: при неполной истории дата может отличаться. 29 февраля отмечается 28 февраля в невисокосный год.','Based on the first available message: incomplete history can shift dates. February 29 falls on February 28 in non-leap years.')}</p>`:emptyList())))+milestonesPanel()
 }
 function drawEras(){
  const rows=eraDraft.map((x,i)=>'<div class="row"><input class="eraMonth" type="month" '+(!i?'disabled':'')+' min="'+D.lo.slice(0,7)+'" max="'+D.hi.slice(0,7)+'" value="'+x.month+'">'+

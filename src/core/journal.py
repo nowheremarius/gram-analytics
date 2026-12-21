@@ -1,4 +1,5 @@
 from core import *
+from achievements import achievement_rows
 
 
 def save_entry(st,a,q):
@@ -29,22 +30,72 @@ def save_entry(st,a,q):
         else:
             if q['metric'] not in ('total','sent','days','limit') or not 1<=int(q['target'])<=10**9:
                 raise ValueError('goal')
-            item.update(metric=q['metric'],target=int(q['target']))
+            period, direction, state=(q.get('period','custom'),q.get('direction','reach'),q.get('state','active'))
+            if period not in ('day','week','month','custom') or direction not in ('reach','limit') or state not in ('active','paused','finished'):
+                raise ValueError('goal')
+            item.update(metric=q['metric'],target=int(q['target']),period=period,direction=direction,state=state)
+            old=st.get(key,[])
+            old=next((g for g in old if g['uid']==uid),{})
+            if state=='finished':
+                item['finished']=old.get('finished',str(date.today()))
+            if state=='paused':
+                item['paused']=old.get('paused',str(date.today()))
+
         items.append(item)
     with st.db:
         st.put(key,sorted(items,key=lambda x:x['start'],reverse=True))
 
 
-def journal(st,a,data,page):
+def journal(st,a,data,page,goal_days=None):
     out={}
     if page=='Calendar':
         out['notes']=st.get('notes:'+str(a),[])
     if page=='Goals':
         goals=st.get('goals:'+str(a),[])
-        for g in goals:
-            start,end=g['start'],min(g['end'],str(date.today()))
-            values=[v for d,v in data['daily'].items() if start<=d<=end]
-            g['value']=len(values) if g['metric']=='days' else sum(v[0] if g['metric']=='sent' else sum(v) for v in values)
+        if goals:
+            cfg=st.filters(a)
+            today=date.today()
+            covered=st.get('complete:'+str(a),0) if not st.get('incomplete:'+str(a)) and not cfg['days'] else 0
+            asof=datetime.fromtimestamp(covered).date() if covered else date.min
+            first=st.db.execute('select min(t) from msg where a=?',(a,)).fetchone()[0]
+            earliest=datetime.fromtimestamp(first).date() if first else date.max
+            start=min(date.fromisoformat(g['start']) for g in goals)
+            if goal_days is not None:
+                values={date.fromisoformat(k):v for k,v in goal_days.items()}
+            else:
+                query=achievement_rows(st,a,cfg,stamp(start))
+                values={}
+                for _,_,t,o,_,_,_ in query:
+                    key=datetime.fromtimestamp(t).date()
+                    current=values.setdefault(key,[0,0])
+                    current[0]+=1
+                    current[1]+=o
+            for g in goals:
+                start,end=map(date.fromisoformat,(g['start'],g['end']))
+                freeze=g.get('paused') or g.get('finished')
+                now=min(today,date.fromisoformat(freeze)) if freeze else today
+                period=g.get('period','custom')
+                direction=g.get('direction','limit' if g['metric']=='limit' else 'reach')
+                def count(lo,hi):
+                    vals=(v for d,v in values.items() if lo<=d<=hi)
+                    return sum((v[1] if g['metric']=='sent' else 1 if g['metric']=='days' else v[0]) for v in vals)
+                periods=[]
+                cursor=start
+                while cursor<=min(end,max(start,now)):
+                    last=(cursor if period=='day' else cursor+DAY*(6-cursor.weekday()) if period=='week'
+                          else next_month(cursor)-DAY if period=='month' else end)
+                    last=min(last,end)
+                    periods.append((cursor,last))
+                    cursor=last+DAY
+                def row(lo,hi):
+                    value=count(lo,min(hi,now))
+                    if direction=='limit':
+                        result='exceeded' if value>g['target'] else 'active' if hi>=today else 'success' if hi<asof and lo>=earliest and (not freeze or hi<now) else 'unknown'
+                    else:
+                        result='success' if value>=g['target'] else 'not-met' if hi<asof and lo>=earliest and hi<now else 'active' if hi>=today else 'unknown'
+                    return dict(lo=str(lo),hi=str(hi),value=value,result=result)
+                history=[row(lo,hi) for lo,hi in periods[-13:]]
+                g.update(history=history[:-1],direction=direction,period=period,**history[-1])
         out['goals']=goals
     return out
 

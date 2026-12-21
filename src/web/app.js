@@ -181,33 +181,43 @@ let photoOwner = null,
   availablePhotos = new Set(),
   lastWanted = '';
 
+let portraitObserver=null;
+const portraitNodes=new Set();
+const portraitSelector='[data-photo],#orbit g[data-id]';
+function watchPortraits(){
+  if(!portraitObserver && typeof IntersectionObserver!=='undefined'){
+    portraitObserver=new IntersectionObserver(queuePortraits,{rootMargin:'96px 0px'})
+  }
+  for(const el of portraitNodes)if(!el.isConnected){portraitObserver?.unobserve(el);portraitNodes.delete(el)}
+  document.querySelectorAll(portraitSelector).forEach(el=>{
+    if(!portraitNodes.has(el)){portraitNodes.add(el);portraitObserver?.observe(el)}
+  });queuePortraits()
+}
+const portraitMutations=new MutationObserver(events=>{
+  if(events.some(e=>[...e.addedNodes,...e.removedNodes].some(n=>n.nodeType===1&&(n.matches(portraitSelector)||n.querySelector(portraitSelector)))))watchPortraits()
+});
+portraitMutations.observe(document.body,{childList:true,subtree:true});
 function visiblePortraits() {
-  if (privacy || photoOwner !== a || !availablePhotos.size || document.hidden) return;
-  const ids = new Set(),
-    panel = $('dialog[open] .choice') || document;
-  for (const el of panel.querySelectorAll('[data-photo],#orbit g[data-id]')) {
-    let id = el.dataset.photo || el.dataset.id;
-    if (!availablePhotos.has(id) || photos.has(id) || ids.has(id)) continue;
-    const r = el.getBoundingClientRect();
-    if (!r.width || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) continue;
-    const parent = el.closest('.choice,.table,.rankList');
-    if (parent) {
-      let b = parent.getBoundingClientRect();
-      if (r.bottom < b.top || r.top > b.bottom) continue
+  if (privacy || !a || document.hidden || (R?.a && R.a!==a)) return;
+  const modal=$('dialog[open]'), near=[], seen=new Set(), shown=[];
+  for (const el of portraitNodes) {
+    if(!el.isConnected || (modal && !modal.contains(el)))continue;
+    const id=el.dataset.photo||el.dataset.id;
+    if(photos.has(id)||seen.has(id))continue;
+    const r=el.getBoundingClientRect();
+    if(!r.width||!r.height)continue;
+    let top=0,bottom=innerHeight,left=0,right=innerWidth;
+    for(let node=el.parentElement;node&&node!==document.body;node=node.parentElement){
+      const style=getComputedStyle(node);
+      if(/auto|scroll|hidden|clip/.test(style.overflowY)){const b=node.getBoundingClientRect();top=Math.max(top,b.top);bottom=Math.min(bottom,b.bottom)}
+      if(/auto|scroll|hidden|clip/.test(style.overflowX)){const b=node.getBoundingClientRect();left=Math.max(left,b.left);right=Math.min(right,b.right)}
     }
-    ids.add(id);
-    if (ids.size === 40) break
+    if(r.right<=left||r.left>=right||r.bottom<top-96||r.top>bottom+96)continue;
+    (r.bottom>top&&r.top<bottom?shown:near).push(id);seen.add(id);
+    if(shown.length>=20)break
   }
-  const codes = [...ids],
-    key = codes.join(',');
-  if (lastWanted !== key) {
-    lastWanted = key;
-    exd.send({
-      op: 'visiblePhotos',
-      a,
-      codes
-    })
-  }
+  const codes=shown.concat(near.slice(0,4)).slice(0,24),key=a+':'+codes.join(',');
+  if(lastWanted!==key){lastWanted=key;exd.send({op:'visiblePhotos',a,private:privacy,codes})}
 }
 
 function photoURL(id) {
@@ -243,6 +253,7 @@ function applyPhotos() {
 }
 
 function reset() {
+  reportRunKey='';
   raceAt = -1;
   orbitFilter = '';
   c = '';
@@ -378,7 +389,7 @@ function table() {
   let heads = [['', '#'], ['name', title(page === 2 ? 2 : 3)], ['s', sent()], ['i', inc()], ['n', total()], ['share', '%'], [
     'm', title(5)], ['d', T('Дни', 'Days')], ['last', T('Последнее', 'Latest')], ['delta', 'Δ']];
   let actions =
-    `<div class="actions"><input id="find" placeholder="${T('Поиск','Search')}" value="${esc(find)}"><select id="sort">${heads.slice(1).map(([v,n])=>opt(v,n,sort)).join('')}</select><select id="filter">${opt('',T('Все','All'),filter)}${(page===2?[['both',T('Взаимные','Two-way')],['one',T('В одну сторону','One-way chats')]]:['person','group','channel','saved','bot'].map(k=>[k,kind(k)])).map(([v,n])=>opt(v,n,filter)).join('')}</select></div>`;
+    `<div class="actions"><input id="find" placeholder="${T('Поиск','Search')}" value="${esc(find)}"><select id="sort">${heads.slice(1).map(([v,n])=>opt(v,n,sort)).join('')}</select><select id="filter">${opt('',T('Все','All'),filter)}${(page===2?[['both',T('Взаимные','Two-way')],['one',T('В одну сторону','One-way chats')]]:[...['person','group','channel','saved','bot'].map(k=>[k,kind(k)]),...(Array.isArray(R.archived)?[['archive',T('Архив','Archive')]]:[]),['pinned',T('Закреплённые','Pinned')],['both',T('Взаимные личные','Two-way private')],['one',T('Односторонние личные','One-way private')]]).map(([v,n])=>opt(v,n,filter)).join('')}</select></div>`;
   return panel(page === 2 ? T('Личные диалоги', 'Private conversations') : title(3), actions +
     `<div class="table"><table><thead><tr>${heads.map(([v,n])=>`<th data-sort="${v}">${n}${sort===v?(desc?' ↓':' ↑'):''}</th>`).join('')}</tr></thead><tbody></tbody></table></div>`,
     'full')
@@ -387,7 +398,7 @@ function table() {
 function rows() {
   const box = $('.table');
   let data = (page === 2 ? people() : D.rows).filter(r => r.name.toLowerCase().includes(find.toLowerCase()) && (!filter || (
-    filter === 'both' ? r.s && r.i : filter === 'one' ? !r.s || !r.i : r.cat === filter)));
+    filter === 'both' ? r.cat==='person' && r.s && r.i : filter === 'one' ? r.cat==='person' && (!r.s || !r.i) : filter==='pinned' ? R.pins?.includes(r.c) : filter==='archive' ? R.archived?.includes(r.c) : r.cat === filter)));
   const key = r => sort === 'share' ? r.n : sort === 'delta' ? (r.prev ? r.n / r.prev[0] : -1) : r[sort];
   data.sort((a, b) => (desc ? -1 : 1) * (sort === 'name' ? key(a).localeCompare(key(b)) : key(a) - key(b)));
   const render = () => {
@@ -493,13 +504,18 @@ function wrapped() {
   write(name, 65, 245, 46, '#aaa');
   if (Array.isArray(value)) value.forEach((v, i) => write(v, 65, 340 + i * 62, 38));
   else write(value, 65, 475, 96);
-  let keys = range ? monthsInRange().map(k => D.months[k] || 0) : Array.from({
-    length: 12
-  }, (_, i) => D.months[year + '-' + String(i + 1).padStart(2, '0')] || 0);
-  keys.forEach((n, i) => {
-    ctx.fillStyle = n === Math.max(...keys) ? (palette[skin.color] || palette.mono)[0] : '#505055';
-    ctx.fillRect(65 + i * (875 / keys.length), 847, Math.max(1, 675 / keys.length), -Math.max(3, 155 * n / Math.max(...
-      keys)))
+  const span=Math.round((Date.parse(D.hi)-Date.parse(D.lo))/86400000)+1;
+  const keys=range&&span>0&&span<=31?
+    Array.from({length:span},(_,i)=>{
+      const d=new Date(Date.parse(D.lo)+86400000*i).toISOString().slice(0,10);
+      return (D.daily[d]||[]).reduce((a,b)=>a+b,0)
+    }):
+    range?monthsInRange().map(k=>D.months[k]||0):Array.from({length:12},(_,i)=>D.months[year+'-'+String(i+1).padStart(2,'0')]||0);
+  const maximum=Math.max(1,...keys), step=875/Math.max(1,keys.length);
+  keys.forEach((n,i)=>{
+    ctx.fillStyle=n===maximum?(palette[skin.color]||palette.mono)[0]:'#505055';
+    const width=Math.max(1,Math.min(48,step*.76));
+    ctx.fillRect(65+i*step+(step-width)/2,847,width,-Math.max(3,155*n/maximum));
   });
   write((slide + 1) + ' / ' + list.length, 65, 920, 26, '#aaa');
   write(T('По данным клиента', 'Recorded activity'), 575, 920, 24, '#aaa')
@@ -513,7 +529,7 @@ function settings() {
     .join('') + '</div>', 'full') : '';
   return '<div class="settingsSearch"><input type="search" id="preferences" placeholder="' + T('Поиск по настройкам',
       'Search settings') + '"><small role="status" id="matches"></small></div>' +
-    grid(appearance() + panel('Gram Analytics ' + releaseVersion, (privacy ? '' : btn('setup', T('Мастер настройки',
+    '<div id="prefsLayout" class="prefsLayout"><div role="navigation" id="prefsMenu" aria-label="'+title(8)+'"></div><div id="prefsBody">'+btn('prefsBack', T('К разделам','Back to categories'))+grid(appearance() + panel('Gram Analytics ' + releaseVersion, (privacy ? '' : btn('setup', T('Мастер настройки',
         'Setup wizard'))) + btn('releaseOpen', T('Что нового', 'What’s new'))) +
       panel(T('Навигация', 'Navigation'), btn('sideEdit', T('Порядок и избранное', 'Order and favorites'), 'settings-2') + btn(
         'compact', T('Свернуть или развернуть', 'Toggle sidebar'), 'panels-top-left')) +
@@ -529,7 +545,7 @@ function settings() {
  <small>${T('Эти настройки действуют только для выбранного аккаунта. При сокращении срока хранения плагин удалит более старые записи.','These settings apply to this account. A shorter retention period deletes older records.')}</small></div>`
         ) +
       panel(T('Управление данными', 'Data management'),
-        `<div class="stack"><div class="actions">${btn('import',T('Импорт','Import'),'upload')+btn('legacy','Activity Stats')+btn('backup',T('Архив .gram','Export .gram'))+btn('restore',T('Объединить из .gram','Merge .gram'))}</div><div class="actions">${btn('clear',T('Очистить период','Clear period'))+btn('reset',T('Сбросить всё','Reset all'))}</div><p class="muted">${T('Проверьте аккаунт и даты перед импортом или удалением. Архив .gram содержит имена и статистику всех аккаунтов.','Check the account and dates before importing or deleting data. A .gram archive contains names and statistics for every account.')}</p></div>`
+        `<div class="stack"><div class="actions">${btn('import',T('Импорт','Import'),'upload')+btn('legacy','Activity Stats')+btn('backup',T('Архив .gram','Export .gram'))+btn('restore',T('Объединить из .gram','Merge .gram'))}</div><div class="actions">${btn('clear',T('Очистить период','Clear period'))}</div><p class="muted">${T('Проверьте аккаунт и даты перед импортом или удалением. Архив .gram содержит имена и статистику всех аккаунтов.','Check the account and dates before importing or deleting data. A .gram archive contains names and statistics for every account.')}</p></div>`
         ) +
       panel(T('Исключения аккаунта', 'Account exclusions'), check('collectHidden', '1', T(
           'Учитывать исключённые чаты и типы сообщений при сборе, но скрывать их в отчётах',
@@ -538,7 +554,7 @@ function settings() {
         ) +
       panel(T('Исключить чаты', 'Exclude chats'), '<div class="choice">' + R.chats.map(([id, cat, n]) => check('exclude', id, (
         n || id) + ' · ' + kind(cat), cfg.exclude.includes(id))).join('') + '</div>') + legacy) + btn('save', T(
-      'Сохранить настройки', 'Save settings'), 'check', 'primary')
+      'Сохранить настройки', 'Save settings'), 'check', 'primary')+'</div></div>'
 }
 let syncState = null,
   openMonitor = false;
@@ -663,8 +679,9 @@ function render() {
     tools;
   let html =
     `<div class="between title"><div class="grow"><h1 class="ellipsis">${c?avatar(c,name):""}${esc(name)}</h1><p class="muted">${period==="all"&&D.total?(!c&&!effectiveScope()?T("Период сводки · ","Summary period · "):T("С первого доступного сообщения · ","From first available message · ")):""}${dateStr(D.lo)} — ${dateStr(D.hi)} · ${T('Сводка на ','Snapshot at ')}${new Date(R.stamp).toLocaleTimeString(T('ru-RU','en-GB'))}${effectiveScope()?' · '+kind(effectiveScope()):''}${qualityLabel()}</p></div> <div class="actions">${tools}</div></div>`;
+  html += revealStatisticsEgg();
   let optional = '';
-  if (!privacy && !c && [0, 8].includes(page) && !importing(syncState)) optional += '<div class="row photoTools">' + btn(
+  if (!privacy && !c && page===15 && !importing(syncState)) optional += '<div class="row photoTools">' + btn(
       'photos', T('Обновить аватарки', 'Refresh avatars'), 'refresh-cw') + '<small>' + T(
       'Фото из Telegram хранятся в памяти до закрытия плагина', 'Photos from Telegram stay in memory while the plugin runs') +
     '</small></div>';
@@ -682,7 +699,7 @@ function render() {
   if (!c && [0, 2, 3].includes(page)) html += favorites();
   if (page === 7 && !c) html += reportMenu();
   if (page === 14 && !c) html += rewindControls() + memories();
-  if (page === 2 && !c && !privacy) html += categoryPanel();
+  if (page === 3 && !c && !privacy) html += categoryPanel();
   if (page === 8) html += privacy ? panel(title(8), T('Отключите приватность для изменения данных.',
     'Turn off privacy mode to manage data.')) : settings();
   else if (page === 21 && !c && D.total) html += museumPage();
@@ -691,13 +708,14 @@ function render() {
   else if (page === 16 && !c) html += calendarPage();
   else if (page === 17 && !c) html += goalsPage();
   else if (page === 15 && !c) html += healthPage();
+  else if (page===7 && !c && R.reportShell) html+=reportIntro();
   else if (!D.total) html +=
     `<article class="empty">${icons.database}<h3>${T('За выбранный период нет сообщений','No messages in this period')}</h3><p class="muted">${T('Выберите другой период или импортируйте историю. Часть сообщений может быть недоступна.','Try a different date range or import your history. Some messages may be unavailable.')}</p>${btn('import',T('Импорт истории','Import history'),'upload','primary')}</article>`;
-  else if (c) html += detail() + responsePanel(social()[c]) + (social()[c] ? scorePanel() : '');
-  else if (page === 18) html += dnaPage();
-  else html += [overview, messages, table, table, activity, media, () => grid(findings().map(([n, v]) => metric(n, v,
-      'lightbulb', '', true)).join('')), showcase, settings, relationships, timeline, race, galaxy, recordsPage, overview][page]
+  else if (c) html += detail() + communicationFacts() + communicationForecast() + responsePanel(social()[c]) + (social()[c] ? scorePanel() : '');
+  else if (page === 18) html += communicationFacts() + dnaPage();
+  else html += [overview, messages, table, table, activity, media, factsPage, showcase, settings, relationships, timeline, race, galaxy, recordsPage, overview][page]
     ();
+  if (!c && !D.total && [10,13,21].includes(page)) html += milestonesPanel();
   if ((page === 1 || page === 5 || c) && D.total) html += durationPanel();
   if (R.lexicon.enabled && !privacy) html += emojiSeries(R.lexicon.emoji);
   if (R.details && !privacy) {
@@ -710,6 +728,7 @@ function render() {
     .samples), R.lexicon.tokens.map(([w, n]) => line(w, fmt(n))).join('') || emptyList());
   $('section').innerHTML = html + optional;
   enhancePage();
+  if(page===8 && !privacy) mountPreferences();
   if ($('.table')) rows();
   if ($('canvas')) wrapped();
   if ($('#bars')) paintRace();
@@ -732,8 +751,16 @@ function choose() {
 }
 
 function run(action) {
+  if (action.startsWith('prefs') && preferencesAction(action)) return;
   if (!R && !/^nav\d+$|^refresh$/.test(action)) return;
-  if (pendingView && !/^(nav\d+|refresh|privacy|cancel|close|dates|apply|stopSync|pauseSync)$/.test(action)) return;
+  if (action==='stopCheck') {
+    msg('stopView',{seq});
+    pendingView=0;
+    loadingKey='';
+    load();
+    return
+  }
+  if (pendingView && !/^(nav\d+|card-[a-z]+|stopReport|generateReport|refresh|privacy|cancel|close|dates|apply|stopSync|pauseSync)$/.test(action)) return;
   if (action === 'compact' && R) {
     if ($('#navFind').value) {
       $('#navFind').value = '';
@@ -873,7 +900,7 @@ function run(action) {
   }
   if (privacy && ['photos', 'import', 'open', 'full', 'backup', 'archive', 'restore', 'makeSnapshot', 'syncInfo', 'schedule',
       'addnotes', 'addgoals', 'healthExport'].includes(action)) return;
-  if (metadataAction(action) || builderAction(action) || sidebarAction(action) || dashboardAction(action) || dnaAction(
+  if (factAction(action) || metadataAction(action) || builderAction(action) || sidebarAction(action) || dashboardAction(action) || dnaAction(
     action) || calendarAction(action) || studioAction(action) || styleAction(action) || newActions(action)) return;
   if (action === 'yearAgo') {
     rewindYear();
@@ -889,9 +916,11 @@ function run(action) {
       $('#navFind').value = '';
       navVersion = '';
     }
-    page = Number(action.slice(3));
+    const destination = Number(action.slice(3));
+    page = destination===2 ? 3 : destination;
     reset();
-    load();
+    if (destination===2) filter='person';
+    load(false,false,destination===2);
     return
   }
   if (action === 'close' && $('#syncMetrics')) {
@@ -977,8 +1006,8 @@ function run(action) {
         'Resume from saved checkpoints and check completed chats for new messages.') : T(
         'Запросить доступную историю у Telegram?', 'Request available history from Telegram?')) + '</p>' + speedPicker(R
       .mode) + '<small>' + T(
-        'Если Telegram ограничит частоту запросов, импорт приостановится. Можно свернуть это окно и оставить MawGram открытым.',
-        'Import pauses when Telegram limits requests. You can minimize this window while MawGram is running.') + '</small>',
+        'Если Telegram ограничит частоту запросов, импорт приостановится. Можно свернуть это окно и оставить клиент открытым.',
+        'Import pauses when Telegram limits requests. You can minimize this window while the client is running.') + '</small>',
       btn('beginFull', R.hasCursor ? T('Продолжить импорт', 'Resume import') : T('Начать импорт', 'Start import'), 'download',
         'primary'));
     return
@@ -1151,17 +1180,21 @@ document.addEventListener('change', e => {
   if (id === 'theme') {
     document.documentElement.className = cfg.theme = value;
     applySkin(skin);
+    msg('style',{theme:cfg.theme,style:{color:'mono',size:'normal',...skin},quiet:true});
     return
   }
   if (id === 'motion') {
     skin.motion = value;
     applySkin(skin);
+    msg('style',{theme:cfg.theme,style:{color:'mono',size:'normal',...skin},quiet:true});
     return
   }
-  if (id === 'density' || ['snow', 'soft'].includes(e.target.dataset.group)) {
+  if (id === 'density' || e.target.dataset.group==='snow' || id==='snowOpacity') {
     if (id === 'density') skin.size = value;
-    else skin[e.target.dataset.group] = e.target.checked;
+    else if(id==='snowOpacity') skin.snowOpacity=Number(value);
+    else skin.snow = e.target.checked;
     applySkin(skin);
+    msg('style',{theme:cfg.theme,style:{color:'mono',size:'normal',...skin},quiet:true});
     return
   }
   if (id === 'speedMode') {
@@ -1204,13 +1237,7 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('input', e => {
   if (e.target.id === 'preferences') {
-    const query = e.target.value.trim().toLowerCase();
-    let count = 0;
-    for (const item of all('section .grid>article')) {
-      item.hidden = !item.textContent.toLowerCase().includes(query);
-      if (!item.hidden) count++
-    }
-    $('#matches').textContent = count ? '' : T('Ничего не найдено', 'No matches')
+    preferenceSearch(e.target.value);
   }
   if (e.target.id === 'find') {
     find = e.target.value;
@@ -1234,6 +1261,18 @@ document.addEventListener('mousemove', e => {
 });
 
 function reply(r) {
+  if ('healthCount' in r || r.checkStage) {
+    if(r.request!==seq || r.a!==a || page!==15 || !R?.health)return;
+    if(r.checkStage){
+      const label=document.getElementById('checkPhase');
+      if(label)label.textContent=[null,'1/3 · SQLite',T('2/3 · Пересчёт','2/3 · Recount'),T('3/3 · Сверка','3/3 · Totals')][r.checkStage]
+    }else{
+      R.health.messages=r.healthCount;
+      const target=document.querySelector('[data-health-count] .metric');
+      if(target)target.textContent=fmt(r.healthCount)
+    }
+    return
+  }
   if (r.seq && (r.seq !== seq || !loadingKey)) return;
   if (r.error && !r.seq && (!R || pendingView && r.error === 'account')) r.seq = seq;
   if (r.seq && r.a && a && r.a !== a) return;
@@ -1245,14 +1284,13 @@ function reply(r) {
     pendingView = 0;
     $('section').removeAttribute('aria-busy');
     if (r.unchanged) {
-      syncState = r.job;
-      statusBar();
-      schedulePulse();
-      return
+      const hit=views.get(currentKey);
+      if(!hit){load(true);return}
+      r={...hit.r,seq:r.seq,job:r.job}
     }
     if (r.error) views.delete(currentKey)
   }
-  if (r.done || r.styled || r.pinUpdate || r.sync || r.metadata) {
+  if (r.done || r.pinUpdate || r.sync || r.metadata) {
     views.clear();
     if ((r.done && !r.path) || r.metadata) loadingKey = ''
   }
@@ -1267,9 +1305,11 @@ function reply(r) {
   }
   if (r.styled) {
     if (!R) return;
-    R.style = {
-      ...skin
-    };
+    R.style={...skin};
+    for(const hit of views.values())if(hit.r.a===a){
+      hit.r.style={...skin};
+      hit.r.cfg={...hit.r.cfg,theme:cfg.theme};
+    }
     if (r.quiet) return;
     notify(T('Оформление сохранено', 'Appearance saved'));
     return
@@ -1290,6 +1330,7 @@ function reply(r) {
   if (privacy && r.path) r.path = T('Файл сохранён', 'File saved');
   if (r.photos) {
     if (r.photoOwner !== a) return;
+    photoOwner=a;
     if (r.first) {
       photos.clear();
       photoOwner = a;
@@ -1297,7 +1338,7 @@ function reply(r) {
       lastWanted = ''
     }
     for (const [id, b64] of Object.entries(r.photos))
-      if (/^[A-Za-z0-9+/]+=*$/.test(b64)) photos.set(id, b64);
+      if (typeof b64==='string' && b64.length<=87384 && /^[A-Za-z0-9+/]+=*$/.test(b64)) remember(photos,id,b64,96);
     if (r.last) {
       applyPhotos();
       visiblePortraits()
@@ -1359,6 +1400,7 @@ function reply(r) {
     trailButtons();
     let text = errorText(r.error);
     notify(text);
+    if (page===7&&!c){$('section').innerHTML=reportMenu()+'<article role="alert">'+esc(text)+' '+btn('refresh',T('Повторить','Retry'))+' '+btn('stopReport',T('К выбору','Back to options'))+'</article>';return}
     if (!$('section article')) $('section').innerHTML = (page === 14 ? rewindControls() : '') +
       `<div class="empty">${esc(text)}<br>${btn('refresh',T('Повторить','Retry'))}</div>`;
     return
@@ -1388,6 +1430,7 @@ function reply(r) {
     $('#toast').textContent = ''
   }
   if (!a && r.a) currentKey = currentKey.replace(/^\[0,/, '[' + r.a + ',');
+  if(r.reportShell)reportPeople=r.reportPeople||[];
   R = r;
   D = r.data;
   a = r.a;
@@ -1433,14 +1476,14 @@ function errorText(code) {
   if (flood) return T('Telegram ограничил запросы. Повторите через ', 'Telegram rate limit. Retry in ') + duration(Number(flood[
     1]));
   const tips = {
-    account: T('Откройте выбранный аккаунт в MawGram и повторите запрос.',
-      'Switch to the selected account in MawGram and try again.'),
+    account: T('Откройте выбранный аккаунт в клиенте и повторите запрос.',
+      'Switch to the selected account in the client and try again.'),
     busy: T('Дождитесь окончания импорта или остановите его.', 'Wait for the import to finish or stop it first.'),
     privacy: T('Чтобы продолжить, отключите режим приватности.', 'Turn off privacy mode to continue.'),
-    peer: T('Не удалось открыть чат. Проверьте доступ к нему в MawGram.',
-      'Chat unavailable. Check that you can open it in MawGram.'),
+    peer: T('Не удалось открыть чат. Проверьте доступ к нему в клиенте.',
+      'Chat unavailable. Check that you can open it in the client.'),
     blocked: T('Клиент отклонил запрос. Проверьте разрешения плагина.',
-      'MawGram blocked the request. Check plugin permissions.'),
+      'The client blocked the request. Check plugin permissions.'),
     request: T('Нет ответа от Telegram. Проверьте подключение и повторите запрос.',
       'Telegram did not respond. Check your connection and retry.'),
     TimeoutError: T('Время ожидания истекло. Повторите запрос. Позиция импорта сохранена.',

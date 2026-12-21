@@ -1,4 +1,4 @@
-const basicPages = [0, 1, 2, 4, 5, 8, 15];
+const basicPages = [0, 1, 3, 4, 5, 8, 15];
 const setupSeen = new Set();
 
 function modeLabel(mode) {
@@ -26,11 +26,11 @@ function setupDialog() {
     select('wBasic', T('Меню', 'Menu'), [['1', T('Базовое', 'Basic')], ['0', T('Расширенное', 'Advanced')]], +R.basic) +
     select('wMode', T('Сбор', 'Collection'), ['full', 'personal', 'select'].map(k => [k, modeLabel(k)]), p.mode) +
     '<small id="wHint"></small><div id="wSelect">' + cats.map(k => check('wCats', k, kind(k), p.cats.includes(k))).join('') +
-    btn('setupChats', T('Получить список из MawGram', 'List chats from MawGram')) + '<details><summary>' + T(
+    btn('setupChats', T('Получить список чатов', 'Get chat list')) + '<details><summary>' + T(
       'Выбрать из известных чатов', 'Choose known chats') + '</summary><div class="choice" id="wKnown">' + R.chats.map(([id,
       cat, n]) => check('wList', id, (n || id) + ' · ' + id, p.include.includes(id))).join('') + '</div></details>' +
     codes('include', T('Только эти чаты', 'Only these chats')) + codes('omit', T('Исключить', 'Exclude')) +
-    check('wExtra', '1', T('Реакции, стикеры и авторы', 'Reactions, stickers and authors'), p.extra) + '</div>' +
+    check('wExtra', '1', T('Авторы групп', 'Group authors'), p.extra) + '</div>' +
     select('wDepth', T('История', 'History'), [['all', T('Всё время', 'All time')], ['range', T('Период', 'Date range')], [
       'new', T('Только новые', 'New only')]], p.depth) +
     '<div id="wDates"><small>' + T('Вне периода новые сообщения не сохраняются',

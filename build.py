@@ -3,10 +3,11 @@ import json
 import re
 
 root = Path(__file__).parent
-version = "2.0.0-beta.3"
-target = root.parent / f"Gram Analytics {version}.plugin"
-modules = "core details blocks health journal social model analysis_ext imports sync".split()
-scripts = "views charts builder metadata setup nav museum groups dashboard dna calendar studio polish extensions app".split()
+version = "2.0.0"
+(root / "dist").mkdir(exist_ok=True)
+target = root / "dist" / f"Gram Analytics {version}.plugin"
+modules = "core details blocks health journal achievements social model analysis_ext imports sync".split()
+scripts = "views charts builder metadata setup nav museum groups dashboard beta4facts dna calendar studio polish extensions app".split()
 
 
 def read(path):
@@ -25,8 +26,12 @@ html = read("src/web/index.html").replace("DESIGN_HERE", read("src/web/design.cs
 header = f"""__id__ = "gram_analytics"
 __desktop__ = True
 __name__ = "Gram Analytics"
-__description__ = "Статистика чатов и отчёты по истории Telegram. Local chat statistics and reports."
-__author__ = "Gram Analytics"
+__description__ = "Статистика переписок в Telegram. Показывает, с кем и как часто вы общаетесь. Данные хранятся на устройстве."
+__author__ = "nowheremarius (@marius1337)"
+__icon__ = "exteraPlugins/1"
+__desktop_os__ = "windows"
+__permissions__ = ["ui", "messages.read", "files", "intents"]
+__desktop_min_version__ = "7.5.3.1"
 __version__ = "{version}"
 
 """

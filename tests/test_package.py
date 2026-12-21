@@ -8,8 +8,8 @@ import unittest
 class Packaging(unittest.TestCase):
     def test_artifact(self):
         root=Path(__file__).resolve().parents[1]
-        version='2.0.0-beta.3'
-        package=root.parent/f'Gram Analytics {version}.plugin'
+        version='2.0.0'
+        package=root/"dist"/f'Gram Analytics {version}.plugin'
         def build():
             subprocess.run([sys.executable,'-B',str(root/'build.py')],check=True)
             return package.read_bytes()

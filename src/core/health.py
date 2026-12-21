@@ -42,12 +42,19 @@ def diagnostics(st,a,verify=False):
     db=st.db
     start=time.perf_counter()
     chats,contacts=db.execute("select count(*),sum(cat='person') from chat where a=?",(a,)).fetchone()
-    out=dict(build='2.0.0-beta.3',schema=db.execute('pragma user_version').fetchone()[0],
+    count_token=repr((a,st.get('epoch:*'),st.get('epoch:'+str(a)),
+                      tuple(db.execute('select c,v from revision where a=? order by c',(a,)))))
+    st.count_token=count_token
+    n=read_piece(st,a,'count',count_token)
+    if verify or not getattr(st,'defer_count',False):
+        n=db.execute('select count(*) from msg where a=?',(a,)).fetchone()[0]
+    out=dict(build='2.0.0',schema=db.execute('pragma user_version').fetchone()[0],
              sqlite=sqlite3.sqlite_version,bytes=db.execute('pragma page_count').fetchone()[0]*db.execute('pragma page_size').fetchone()[0],
              chats=chats,people=contacts or 0,mode=db.execute('pragma journal_mode').fetchone()[0],
-             messages=db.execute('select count(*) from msg where a=?',(a,)).fetchone()[0],
+             messages=n,
              quality=coverage(st,a,'','',options({})),checked=None)
     if verify:
+        if hasattr(st,'stage'):st.stage(1)
         out['checked']=db.execute('pragma quick_check').fetchone()==('ok',)
         out['orphans']=db.execute('select count(*) from msg m where a=? and not exists(select 1 from chat h where h.a=m.a and h.c=m.c)',(a,)).fetchone()[0]
     out['ms']=round((time.perf_counter()-start)*1000,1)

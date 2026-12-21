@@ -1,5 +1,5 @@
 'use strict';
-const sideGroups = [[0, 20, 1, 2, 3, 4, 5, 6, 19, 18], [9, 10, 11, 12, 13, 16, 21, 17], [14, 7], [15, 8]];
+const sideGroups = [[0, 20, 1, 3, 4, 5, 6, 19, 18], [9, 10, 11, 12, 13, 16, 21, 17], [14, 7], [15, 8]];
 const sideLabels = () => [T('Статистика', 'Statistics'), T('Общение и история', 'People and history'), T('Итоги', 'Highlights'),
   T('Система', 'System')];
 const sideDefault = () => ({
@@ -9,8 +9,19 @@ const sideDefault = () => ({
   folded: []
 });
 
+function currentNavigation() {
+  const n=R.navigation || sideDefault();
+  const migrate=ids=>[...new Set(ids.map(id=>id===2?3:id))];
+  const pinned=migrate(n.pinned);
+  const hasLegacy=n.order.includes(2);
+  const bothHidden=n.hidden.includes(3)&&(!hasLegacy||n.hidden.includes(2));
+  const hidden=n.hidden.filter(id=>id!==2&&id!==3);
+  if(bothHidden&&!pinned.includes(3))hidden.push(3);
+  return {...n,order:migrate(n.order),pinned,hidden};
+}
+
 function sidebarHTML() {
-  const layout = R.navigation || sideDefault(),
+  const layout = currentNavigation(),
     visible = layout.order.filter(i => !layout.hidden.includes(i));
   const item = i => '<button title="' + esc(title(i)) + '" data-act="nav' + i + '" class="' + (i === page ? 'on' : '') + '">' +
     icons[navIcons[i]] + '<span>' + esc(title(i)) + '</span></button>';
@@ -79,7 +90,7 @@ function sideEditor(layout) {
 
 function sidebarAction(x) {
   if (!x.startsWith('side')) return false;
-  const layout = R.navigation || sideDefault();
+  const layout = currentNavigation();
   if (x === 'sideEdit') sideEditor(layout);
   else if (x === 'sideReset') sideEditor(sideDefault());
   else if (x.startsWith('sideFold')) {
@@ -244,15 +255,15 @@ function trailReady() {
   trailButtons();
 }
 
-const releaseVersion = '2.0.0-beta.3';
+const releaseVersion = '2.0.0';
 
 function releaseContent() {
   const lines = [
-  T('Исправлена проверка итогов с ранними постами каналов.', 'Fixed totals when older channel posts are excluded.'),
-  T('Сводка и недавние разделы используют локальный кеш.', 'Overview and recent pages reuse local results.'),
-  T('Добавлены графитовая тема и четыре режима анимации.', 'Added Graphite and four motion settings.'),
-  T('Выделите диапазон на графике, чтобы увеличить его.', 'Drag across a chart to zoom in.'),
-  T('В профиле чата можно посмотреть формулу индекса.', 'View the index formula in a chat profile.')
+  T('Готовые сводки используются при повторном открытии.', 'Saved summaries are reused on reopen.'),
+  T('Прогресс достижений сохраняется между запусками.', 'Achievement progress is saved across sessions.'),
+  T('При переходе на другую вкладку предыдущий запрос отменяется.', 'Switching tabs cancels the previous request.'),
+  T('Проверку базы можно остановить.', 'Database checks can be cancelled.'),
+  T('Ускорена загрузка видимых фотографий.', 'Visible profile photos load faster.')
  ];
   return '<div class="stack" id="releaseNotes">' + lines.map(t => '<p>' + esc(t) + '</p>').join('') + '</div>';
 }

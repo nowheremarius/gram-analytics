@@ -174,17 +174,7 @@ function scorePanel() {
         'Индекс описывает ритм переписки в Telegram. По нему нельзя судить о близости или доверии.',
         'This experimental index describes messaging patterns. It cannot measure closeness or trust.') +
       scoreLabels().map((n, i) => line(n, m.values[i] == null ? '—' : Math.round(100 * m.values[i]) + '%')).join('') +
-      indexMethod(m) + btn('modelEdit', T('Веса', 'Weights'))) +
-    panel(T('Продолжительность паузы', 'How long might this gap last?'), line(T('Текущая и обычная пауза, дней',
-        'Current and typical gap, days'), m.age + ' / ' + m.typical) +
-      m.forecast.map(v => line(v.horizon + T(' дн.', ' days'), (v.estimate == null ? T('Нет надёжной оценки',
-          'No reliable estimate') : v.estimate ? T('Пауза чаще продолжалась', 'Gaps usually continued') : T(
-          'Переписка чаще возобновлялась', 'Messages usually resumed')) + ' · ' + v.hits + ' / ' + v.trials + ' · ' + v
-        .baseline)).join('') +
-      '<p class="muted">' + T(
-        'Проверяем, продлится ли пауза ещё указанное число дней. В строке показаны верные прогнозы, число проверок и верные прогнозы по предыдущему периоду. Оценка доступна от 10 сопоставимых пауз и 10 проверок, если метод чаще прав, чем повтор прошлого периода. Пропуски снижают точность.',
-        'Each row tests whether a gap lasted another 7, 30 or 90 days. The counts show correct predictions, trials and correct baseline predictions. Requires 10 matching gaps, 10 trials and more hits than the baseline. Incomplete data can distort results.'
-        ) + '</p>'))
+      indexMethod(m) + btn('modelEdit', T('Веса', 'Weights'))))
 }
 
 function dnaAction(x) {

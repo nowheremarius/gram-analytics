@@ -1,9 +1,10 @@
 from core import *
+from achievements import achievement_update
 from analysis_ext import sha256, ViewCache, view_snapshot, conversation_start
-from sync import FullImport, AvatarRefresh
+from sync import FullImport, AvatarRefresh, directory_entry
 from imports import *
 from threading import Thread, Event
-from queue import Queue, Empty
+from queue import Queue, Empty, Full
 from base_plugin import BasePlugin, MenuItemType, MenuItemData
 from ui.webapp import WebApp
 from org.telegram.messenger.browser import Browser
@@ -42,9 +43,11 @@ class GramAnalytics(BasePlugin):
 
     def on_plugin_load(self):
         self.folder=get_plugin_dir(__id__)
+        if not self.folder:
+            raise RuntimeError("Gram Analytics: plugin data directory unavailable")
         self.tasks=Queue()
         self.next_backup=0
-        self.views=Queue()
+        self.views=Queue(maxsize=1)
         self.latest=None
         self.ready=Event()
         self.reader_thread=Thread(target=self.read_views,daemon=True,name='GramViews')
@@ -59,10 +62,11 @@ class GramAnalytics(BasePlugin):
         self.portraits={}
         self.visible=(None,())
         self.photo_replies=Queue()
-        self.photo_ticket=None
+        self.photo_requests={}
         self.photo_after=0
         self.photo_dc=None
-        self.photo_failed=set()
+        self.photo_retry={}
+        self.photo_absent={}
         self.sync_status=None
         self.syncing=False
         self.failure=None
@@ -81,28 +85,41 @@ class GramAnalytics(BasePlugin):
         self.quit.set()
         self.cancel.set()
         self.tasks.put(None)
-        if self.window:
-            self.window.close()
-        self.views.put(None)
+        window,self.window=self.window,None
+        self.latest=None
+        if window:
+            try:
+                window.close()
+            except Exception:
+                self.failure='WebViewCloseError'
+        self.enqueue_view(None)
         self.ready.set()
         self.worker.join(3)
         self.reader_thread.join(3)
 
     def show(self,*args):
+        if self.quit.is_set(): return
         if self.window:
             self.window.close()
         self.latest=None
-        app=WebApp('Gram Analytics',html=HTML,width=1280,height=800,on_message=self.receive)
+        app=WebApp('Gram Analytics',html=HTML,width=1280,height=800,on_message=lambda q: self.receive(q) if self.window is app else None)
         def closed():
             if self.window is app:
                 self.latest=None
                 self.window=None
-                self.visible=(None,())
+                self.publish_photos(None,{})
                 if not self.syncing:
                     self.cancel.set()
         app.on_close=closed
         self.window=app
-        app.show()
+        try:
+            app.show()
+        except RuntimeError:
+            self.window=None
+            app.close()
+            from ui.bulletin import BulletinHelper
+            BulletinHelper.show_error("Gram Analytics: WebView unavailable / WebView недоступен")
+            return
         # lib_webview 0948a299 on Windows can leave the initial document blank.
         # Render the same bundled page in our own empty panel, without navigation.
         def mount():
@@ -121,39 +138,46 @@ class GramAnalytics(BasePlugin):
             run_on_ui_thread(emit)
 
     def publish_photos(self,a,photos):
-        # Only the SDK input peer and current profile photo reference stay in memory.
-        self.portraits=photos
+        # Replace versioned references after an import or explicit diagnostics request.
+        self.portraits={}
+        for k in photos:
+            if len(self.portraits)>=256: break
+            self.portraits[k]=photos[k]
         self.photos=(a,{})
         self.photo_dc=None
-        self.photo_ticket=None
-        self.photo_failed=set()
-        self.visible=(None,())
+        self.photo_requests={}
+        self.photo_retry={}
+        self.photo_absent={}
+        self.photo_after=0
+        self.visible=(a,())
         self.send_photos(a)
 
     def send_photos(self,a):
-        owner,photos=self.photos
-        if owner!=a or not self.window:
-            return
-        self.post(photoOwner=a,photos={},first=True,last=True,available=list(self.portraits))
+        if a and self.window and self.photos[0]==a:
+            self.post(photoOwner=a,photos={},first=True,last=True)
 
     def pump_photo(self):
-        # Run on the store thread. Image failures must not stop history pagination.
         try:
             self._pump_photo()
         except Exception:
-            self.photo_after=time.time()+15
+            self.photo_after=time.time()+5
 
     def _pump_photo(self):
         owner,cache=self.photos
         now=time.time()
+        def bounded(mapping,k,v,limit):
+            mapping.pop(k,None)
+            mapping[k]=v
+            while len(mapping)>limit:
+                mapping.pop(next(iter(mapping)))
+        def retry(key):
+            count=self.photo_retry.get(key,(0,0))[0]+1
+            bounded(self.photo_retry,key,(count,now+min(300,2**min(8,count))),256)
         while not self.photo_replies.empty():
             ticket,res,error=self.photo_replies.get_nowait()
-            if ticket is not self.photo_ticket:
-                continue
-            self.photo_ticket=None
-            if error=='obsolete':
-                continue
-            code=ticket[0]
+            if self.photo_requests.pop(id(ticket),None) is not ticket: continue
+            typ,ids,_,version=ticket
+            if error=='obsolete': continue
             flood=re.search(r'FLOOD(?:_PREMIUM)?_WAIT_(\d+)',error)
             if flood:
                 self.photo_after=now+int(flood[1])+3
@@ -162,58 +186,88 @@ class GramAnalytics(BasePlugin):
                     self.st.put('floodUntil',until)
                     self.st.put('wait',until)
                 return
-            if not code:
-                self.photo_dc=getattr(res,'this_dc',None) or -1
+            if error or res is None:
+                for k in ids: retry(k)
                 continue
-            raw=getattr(res,'bytes',None)
-            if isinstance(raw,(bytes,bytearray)) and 32<len(raw)<=65536 and raw[:2]==bytes((255,216)) and raw[-2:]==bytes((255,217)):
-                while len(cache)>=96:
-                    cache.pop(next(iter(cache)))
-                cache[code]=base64.b64encode(raw).decode('ascii')
-
+            if typ=='meta':
+                found=set()
+                for obj in list(getattr(res,'users',[]) or [])+list(getattr(res,'chats',[]) or []):
+                    entry=directory_entry(owner,obj)
+                    if not entry: continue
+                    meta,ip=entry
+                    k=meta[0]
+                    if k not in ids: continue
+                    found.add(k)
+                    pic=getattr(obj,'photo',None)
+                    ver=getattr(pic,'photo_id',None)
+                    dc=getattr(pic,'dc_id',None)
+                    if ver and dc:
+                        bounded(self.portraits,k,(ip,ver,dc),256)
+                        self.photo_retry.pop(k,None)
+                    else:
+                        bounded(self.photo_absent,k,now+600,256)
+                for k in ids:
+                    if k not in found: retry(k)
+            elif typ=='dc':
+                self.photo_dc=getattr(res,'this_dc',None)
+                if not self.photo_dc: retry(ids[0])
             else:
-                self.photo_failed.add(code)
-        if self.photo_ticket:
-            if now-self.photo_ticket[1]<40:
-                return
-            self.photo_failed.add(self.photo_ticket[0])
-            self.photo_ticket=None
+                code=ids[0]
+                raw=getattr(res,'bytes',None)
+                if isinstance(raw,(bytes,bytearray)) and 32<len(raw)<=65536 and raw[:2]==bytes((255,216)) and raw[-2:]==bytes((255,217)) and self.portraits.get(code,(0,None))[1]==version:
+                    bounded(cache,code,(version,base64.b64encode(raw).decode('ascii')),96)
+                    self.photo_retry.pop(code,None)
+                else: retry(code)
+        for key,ticket in list(self.photo_requests.items()):
+            if now-ticket[2]>=12:
+                for k in ticket[1]: retry(k)
+                self.photo_requests.pop(key,None)
+        if len(self.photo_requests)>=3 or any(t[0]!='image' for t in self.photo_requests.values()):return
+        waiting={k for job in self.photo_requests.values() for k in job[1]}
         a,ids=self.visible
-        if not self.window or not owner or a!=owner or not ids or self.photo_dc==-1:
-            return
-        if now<self.photo_after or now<self.st.get('floodUntil',0) or self.st.get('wait',0)>now+3:
-            return
-        hit={k:cache[k] for k in ids if k in cache}
+        if not self.window or a!=owner or not a or not ids: return
+        hit={k:cache[k][1] for k in ids if k in cache and self.portraits.get(k,(0,None))[1]==cache[k][0]}
         if hit:
             self.post(photoOwner=a,photos=hit,last=True)
-            if self.visible==(a,ids):
-                self.visible=(a,tuple(k for k in ids if k not in hit))
-        code=next((k for k in ids if k in self.portraits and k not in cache and k not in self.photo_failed
-                   and (not self.photo_dc or self.portraits[k][2]==self.photo_dc)),None)
-        if not code:
-            return
-        if self.photo_dc is None:
-            code=''
-            req=TLRPC.TL_help_getNearestDc()
+            if self.visible==(a,ids): self.visible=(a,tuple(k for k in ids if k not in hit))
+        if now<max(self.photo_after,self.st.get('floodUntil',0),self.st.get('wait',0)): return
+        pending=[k for k in ids if k not in waiting and k not in hit and self.photo_retry.get(k,(0,0))[1]<=now and self.photo_absent.get(k,0)<=now]
+        if not pending:return
+        code=next((k for k in pending if k in self.portraits and (not self.photo_dc or self.portraits[k][2]==self.photo_dc)),None)
+        version=0
+        if code:
+            keys=(code,)
+            if not self.photo_dc:
+                typ='dc'; req=TLRPC.TL_help_getNearestDc()
+            else:
+                typ='image';peer,version,_=self.portraits[code]
+                loc=TLRPC.TL_inputPeerPhotoFileLocation(peer=peer,photo_id=version,big=False)
+                req=TLRPC.TL_upload_getFile(location=loc,offset=0,limit=65536)
         else:
-            peer,photo_id,dc=self.portraits[code]
-            location=TLRPC.TL_inputPeerPhotoFileLocation(peer=peer,photo_id=photo_id,big=False)
-            req=TLRPC.TL_upload_getFile(location=location,offset=0,limit=65536)
-        ticket=(code,now)
-        self.photo_ticket=ticket
-        self.photo_after=now+1
+            typ='meta';keys=tuple(k for k in pending if k not in self.portraits)[:8]
+            if not keys:return
+        ticket=(typ,keys,now,version)
+        self.photo_requests[id(ticket)]=ticket
+        self.photo_after=now+.09
         def ask():
             def done(res,err):
-                self.photo_replies.put((ticket,res,str(getattr(err,'text',''))))
+                self.photo_replies.put((ticket,res,str(getattr(err,'text','') or '')))
+                if self.window and not self.quit.is_set() and hasattr(self,'tasks'): self.tasks.put(None)
+            if self.quit.is_set() or not self.window or self.photo_requests.get(id(ticket)) is not ticket or active()!=a or self.visible[0]!=a:
+                self.photo_replies.put((ticket,None,'obsolete'))
+                return
             try:
-                if (self.quit.is_set() or not self.window or self.photo_ticket is not ticket
-                        or a!=active() or self.visible[0]!=a or (code and code not in self.visible[1])):
-                    self.photo_replies.put((ticket,None,'obsolete'))
-                    return
-                if not send_request(req,done):
-                    done(None,None)
-            except Exception:
-                done(None,None)
+                if typ=='meta':
+                    ctrl=get_messages_controller()
+                    peers=[]
+                    for k in keys:
+                        ip=ctrl.getInputPeer(dialog(k))
+                        if type(ip).__name__!='TL_inputPeerEmpty': peers.append(TLRPC.TL_inputDialogPeer(peer=ip))
+                    if not peers: done(None,None); return
+                    request=TLRPC.TL_messages_getPeerDialogs(peers=peers)
+                else: request=req
+                if not send_request(request,done):done(None,None)
+            except Exception:done(None,None)
         run_on_ui_thread(ask)
 
     def on_update_hook(self,update_name,account,update):
@@ -243,7 +297,18 @@ class GramAnalytics(BasePlugin):
         except Exception:
             self.failure='event'
 
+    def enqueue_view(self,q):
+        # Only the newest request can publish. Never wait for the reader on the UI thread.
+        while True:
+            try:
+                self.views.put_nowait(q)
+                return
+            except Full:
+                try:self.views.get_nowait()
+                except Empty:pass
+
     def receive(self,q):
+        if self.quit.is_set() or not isinstance(q,dict): return
         try:
             op=q['op']
             if q.get('private') and op in ('archive','restore','legacy','full','photos','dialogs','open','visiblePhotos','metadata'):
@@ -258,8 +323,10 @@ class GramAnalytics(BasePlugin):
             q['active']=active()
             q['a']=int(q.get('a') or q['active'])
             if op=='visiblePhotos':
-                if q['a']==q['active']==self.photos[0]:
-                    self.visible=(q['a'],tuple(k for k in q.get('codes',[])[:40] if k in self.portraits))
+                if q['a']==q['active'] and q['a']:
+                    if self.photos[0]!=q['a']: self.publish_photos(q['a'],{})
+                    self.visible=(q['a'],tuple(dict.fromkeys(k for k in q.get('codes',[])[:24] if isinstance(k,str) and re.fullmatch(r'[ugc][1-9][0-9]{0,14}',k))))
+                    self.tasks.put(None)
                 return
             if op=='control':
                 job=self.import_job
@@ -296,16 +363,26 @@ class GramAnalytics(BasePlugin):
                 return
             if op in ('archive','restore','legacy'):
                 ext='gram' if op=='restore' else 'json'
+                source_window=self.window
                 def picked(paths):
-                    if paths and not self.quit.is_set():
+                    if self.quit.is_set() or self.window is not source_window:
+                        return
+                    if paths:
                         self.tasks.put((q,paths[0]))
                     else:
                         self.post(done=True)
                 pick_file(picked,title='Gram Analytics',filters='Data (*.'+ext+')')
                 return
+            if op=='stopView':
+                if self.latest and self.latest.get('seq')==q.get('seq') and self.latest.get('a')==q['a']:
+                    self.latest=None
+                return
             if op=='view':
+                q['enqueuedAt']=time.monotonic()
+                if q.get('private') or q['a']!=q['active'] or self.photos[0] not in (None,q['a']):
+                    self.publish_photos(None,{})
                 self.latest=q
-                self.views.put(q)
+                self.enqueue_view(q)
                 return
             self.tasks.put((q,None))
         except Exception:
@@ -381,6 +458,7 @@ class GramAnalytics(BasePlugin):
             return
         st=Store.__new__(Store)
         st.reader=True
+        st.defer_count=True
         cache=ViewCache()
         try:
             st.db=db=sqlite3.connect(os.path.join(self.folder,'analytics.db'),timeout=5)
@@ -395,11 +473,13 @@ class GramAnalytics(BasePlugin):
                 if self.latest is not q:
                     continue
                 try:
-                    db.set_progress_handler(lambda:int(self.quit.is_set() or self.latest is not q),5000)
+                    deadline=(q.get('enqueuedAt',time.monotonic())+58) if q.get('page')=='Reports' else float('inf')
+                    db.set_progress_handler(lambda:int(self.quit.is_set() or self.latest is not q or time.monotonic()>deadline),5000)
                     db.execute('begin')
                     self.reading=True
                     q["syncing"]=self.syncing
                     st.from_disk=False
+                    st.stage=lambda phase:self.post(checkStage=phase,request=q.get('seq'),a=q['a']) if self.latest is q else None
                     result=view_snapshot(st,q,cache)
                     if q.get('private'):
                         result['data']=anonymize(db,result['a'],result['data'],result['cfg']['lang'])
@@ -429,18 +509,17 @@ class GramAnalytics(BasePlugin):
                         self.post(**result,seq=q.get('seq'),job=self.sync_status,warning=self.failure)
                         if not q.get('private') and q.get('photoOwner')!=result['a']:
                             self.send_photos(result['a'])
-                        if st.from_disk and self.latest is q and not self.syncing:
-                            # Prepare shared buckets only after delivering the verified
-                            # overview. A newer request interrupts this optional work.
+                        if result.get('health') and result['health']['messages'] is None and self.latest is q:
                             try:
-                                db.rollback()
-                                db.execute('begin')
-                                view_snapshot(st,dict(q,page='Media'),cache)
-                            except (sqlite3.Error,ValueError):
+                                n=db.execute('select count(*) from msg where a=?',(q['a'],)).fetchone()[0]
+                                if self.latest is q:
+                                    write_piece(st,q['a'],'count',st.count_token,n)
+                                    self.post(healthCount=n,request=q.get('seq'),a=q['a'])
+                            except sqlite3.Error:
                                 pass
                 except Exception as exc:
                     if self.latest is q:
-                        self.post(error=type(exc).__name__,seq=q.get('seq'))
+                        self.post(error='TimeoutError' if q.get('page')=='Reports' and time.monotonic()>deadline else type(exc).__name__,seq=q.get('seq'))
                 finally:
                     self.reading=False
                     db.set_progress_handler(None,0)
@@ -487,7 +566,9 @@ class GramAnalytics(BasePlugin):
             self.st.db.set_progress_handler(lambda:int(self.quit.is_set() and self.busy),10000)
             while not self.quit.is_set():
                 try:
-                    task=self.tasks.get(timeout=1.0)
+                    delay=self.photo_after-time.time()
+                    timeout=max(.01,delay) if self.window and self.visible[1] and 0<delay<1 else 1.
+                    task=self.tasks.get(timeout=timeout)
                 except Empty:
                     task=None
                 try:
@@ -599,7 +680,7 @@ class GramAnalytics(BasePlugin):
                 elif q.get('action')=='clear' and q.get('confirm') is True:
                     box.update(items=[],unread=False)
                 elif q.get('action')=='releaseSeen':
-                    box['seenVersion']='2.0.0-beta.3'
+                    box['seenVersion']='2.0.0'
                 elif q.get('action')=='read':
                     box['unread']=False
                 elif q.get('action')=='mute':
@@ -650,7 +731,10 @@ class GramAnalytics(BasePlugin):
             self.post(done=True,localSave=True)
             return
         if op=='entry':
-            save_entry(st,a,q)
+            if q.get("kind")=="achievement":
+                achievement_update(st,a,q)
+            else:
+                save_entry(st,a,q)
             self.post(done=True,localSave=True)
             return
         if op=='healthExport':
@@ -706,7 +790,7 @@ class GramAnalytics(BasePlugin):
                 raise ValueError('style')
             with db:
                 st.put('appearance:'+str(a),dict(color=v['color'],size=v['size'],motion=motion,
-                    compact=bool(v.get('compact')),snow=bool(v.get('snow')),soft=bool(v.get('soft'))))
+                    compact=bool(v.get('compact')),snow=bool(v.get('snow')),snowOpacity=min(80,max(10,v.get('snowOpacity',45))) if type(v.get('snowOpacity')) is int else 45))
                 if theme:
                     st.put('filters:'+str(a),dict(st.filters(a),theme=theme))
             if op=='style':

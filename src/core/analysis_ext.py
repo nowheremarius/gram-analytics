@@ -1,6 +1,7 @@
 from hashlib import sha256
 from collections import OrderedDict
 from core import *
+from achievements import achievement_snapshot
 from details import *
 from blocks import *
 from health import *
@@ -15,10 +16,14 @@ def conversation_report(db,source,params,period_end,settings=None,detail=False,w
     contacts={}
     sql="select m.c,t,o,k,ms"+source+" and cat='person' order by m.c,t,m.id"
     last_code=None
+    local=None
+    slot=-1
     for code,t,out,k,ms in db.execute(sql,params):
-        local=datetime.fromtimestamp(t)
-        day=local.date()
-        month=str(day)[:7]
+        local,h=local_slot(t,local,slot)
+        if h!=slot or h==-1:
+            day=local.date()
+            month=str(day)[:7]
+            slot=h
         if code!=last_code:
             if last_code:
                 turns.finish(info)
@@ -34,7 +39,8 @@ def conversation_report(db,source,params,period_end,settings=None,detail=False,w
         if history:
             history.before(day,turns,info)
             history.add(day,out)
-        counts=info['months'].setdefault(month,[0,0])
+        counts=info['months'].get(month)
+        if counts is None:counts=info['months'][month]=[0,0]
         counts[out]+=1
         if k=='voice':
             info['voiceCount']+=1
@@ -44,6 +50,7 @@ def conversation_report(db,source,params,period_end,settings=None,detail=False,w
         if (local.hour-policy['nightStart'])%24 < (policy['nightEnd']-policy['nightStart'])%24:
             info['night']+=1
         if day!=previous_day:
+            info['silent']=max(0,(period_end-day).days)
             streak=streak+1 if previous_day and (day-previous_day).days==1 else 1
             info['streak']=max(info['streak'],streak)
             previous_day=day
@@ -70,7 +77,6 @@ def conversation_report(db,source,params,period_end,settings=None,detail=False,w
                 info.update(most=size,mostAt=start)
         turns.add(local,out,gap,size==1,size,start,t)
         last=t
-        info['silent']=max(0,(period_end-day).days)
     if last_code:
         if history:
             history.finish(turns,info)
@@ -78,10 +84,97 @@ def conversation_report(db,source,params,period_end,settings=None,detail=False,w
     return contacts
 
 
+MILESTONE_LIMITS = (1,100,1000,5000,10000,25000,50000,100000,250000,500000,1000000,2000000,5000000,10000000)
+
+
+def milestone_limits():
+    yield from MILESTONE_LIMITS
+    decade=10000000
+    while True:
+        yield 2*decade
+        yield 5*decade
+        yield 10*decade
+        decade*=10
+
+
+def next_milestone(sent):
+    return next(limit for limit in milestone_limits() if limit>sent)
+
+
+def race_ranks(db, source, params):
+    # Aggregate one local day at a time, then add it to each exact calendar unit.
+    result={key:{} for key in ('week','month','year')}
+    def finish(peer,d,v):
+        day=d.isoformat()
+        week=(d-DAY*d.weekday()).isoformat()
+        for unit,key in (('week',week),('month',day[:7]),('year',day[:4])):
+            table=result[unit].setdefault(key,{})
+            if peer in table:
+                row=table[peer]
+                for i,x in enumerate(v):row[i]+=x
+            else:
+                table[peer]=v.copy()
+    last=None
+    dt=None
+    hour=-1
+    if len(params)>=3 and 't>=?' in source and params[2]-params[1]>365*86400:
+        # Keep the clustered message order. Daily fragments add up even if IDs
+        # and timestamps differ. No global sort or per-message chat lookup.
+        source=source.replace('msg m join chat h','chat h cross join msg m').replace(' and t',' and +t')
+    sql="select m.c,t,o,n,k"+source+" and cat='person'" 
+    for peer,t,o,n,k in db.execute(sql,params):
+        dt,h=local_slot(t,dt,hour)
+        if h!=hour or h==-1 or last!=peer:
+            d=dt.date()
+            if last!=peer or day!=d:
+                if last is not None:finish(last,day,v)
+                last,day,v=peer,d,[0]*6
+            hour=h
+        v[0]+=1
+        v[1]+=o
+        v[2]+=1-o
+        v[3]+=n
+        v[4]+=k=='voice'
+        v[5]+=k in MEDIA
+    if last is not None:finish(last,day,v)
+    return {unit:{d:[[peer,*row] for peer,row in sorted(peers.items())]
+                  for d,peers in sorted(buckets.items())} for unit,buckets in result.items()}
+
+
+def anniversary_date(first, year):
+    try:
+        return first.replace(year=year)
+    except ValueError:
+        return first.replace(year=year,day=28)
+
+
+def upcoming_anniversaries(db, account, cfg, today):
+    if 'person' in cfg['hide']:
+        return []
+    source=" from msg m join chat h using(a,c) where m.a=? and cat='person'"
+    args=[account]
+    for field,items in (('k',cfg['skip']),('m.c',cfg['exclude'])):
+        if items:
+            source+=' and '+field+' not in ('+','.join('?' for _ in items)+')'
+            args.extend(items)
+    result=[]
+    for peer,name,first,count in db.execute("select m.c,name,min(t),count(*)"+source+" group by m.c",args):
+        began=datetime.fromtimestamp(first).date()
+        year=max(today.year,began.year+1)
+        upcoming=anniversary_date(began,year)
+        if upcoming<today:
+            year+=1
+            upcoming=anniversary_date(began,year)
+        result.append(dict(c=peer,name=name,first=began.isoformat(),next=upcoming.isoformat(),
+                           years=year-began.year,count=count,days=(upcoming-today).days))
+    result.sort(key=lambda x:(x['next'],x['c']))
+    return result[:10]
+
+
 def milestones(daily):
     result=[]
     running=0
-    limits=iter([1,100,1000,5000,10000,25000,50000,100000,250000,500000,1000000,2000000,5000000,10000000])
+    limits=milestone_limits()
     goal=next(limits)
     for d,pair in sorted(daily.items()):
         running+=pair[0]
@@ -91,7 +184,7 @@ def milestones(daily):
     return result
 
 
-def extended_report(st,data,a,lo,hi,code,page):
+def extended_report(st,data,a,lo,hi,code,page,ready=()):
     params=[a,stamp(lo),stamp(hi+DAY)]
     source=' from msg m join chat h using(a,c) where m.a=? and t>=? and t<?'
     for col,items in [('cat',st.cfg['hide']),('k',st.cfg['skip']),('m.c',st.cfg['exclude'])]:
@@ -102,17 +195,68 @@ def extended_report(st,data,a,lo,hi,code,page):
         source+=' and m.c=?'
         params.append(code)
     more={}
-    if (page in ('Relationships','Records','Reports','DNA') and not code) or (code and data['people']):
+    if 'social' not in ready and ((page in ('Relationships','Records','Reports','DNA','Insights') and not code) or (code and data['people'])):
         model=model_settings(st.get('model:'+str(a),{}))
         more['social']={} if 'person' in st.cfg['hide'] else conversation_report(st.db,
             source+" and m.c in (select c from chat where a=? and cat='person')",[*params,a],min(hi,date.today()),st.get('rules:'+str(a),{}),bool(code),model['weights'] if model['enabled'] else None)
-    if page in ('Timeline','Race') and not code:
+    if 'factWindows' not in ready and page=='Insights' and lo<=hi-60*DAY:
+        windows=[]
+        for first,last in ((hi-60*DAY,hi-30*DAY),(hi-30*DAY,hi)):
+            period_source=source
+            period_args=[a,stamp(first),stamp(last),*params[3:]]
+            messages,words,chars,voices,media,late,weekend=st.db.execute(
+                "select count(*),sum(m.k='text'),sum(case when m.k='text' then m.n else 0 end),"
+                "sum(m.k='voice'),sum(m.k not in ('text','other')),sum(strftime('%H',t,'unixepoch','localtime')<'05'),"
+                "sum(strftime('%w',t,'unixepoch','localtime') in ('0','6'))"+period_source,period_args).fetchone()
+            conversation=conversation_report(st.db,period_source,period_args,last,st.get('rules:'+str(a),{}))
+            starts=[sum(x['starts'][i] for x in conversation.values()) for i in range(2)]
+            replies=[x['responses'][1] for x in conversation.values() if x['responses'][1]]
+            windows.append(dict(first=str(first),last=str(last-DAY),messages=messages,chars=chars or 0,
+                texts=words or 0,voices=voices or 0,media=media or 0,late=late or 0,weekend=weekend or 0,
+                starts=starts,replyCount=sum(x['n'] for x in replies),replySeconds=sum(x['n']*x['mean'] for x in replies),
+                returns=sum(x['returns'] for x in conversation.values())))
+        # A resumption can arrive inside the window but follow a message before
+        # the window. Only previous events actually available to the observer count.
+        cutoff=stamp(hi-30*DAY)
+        lower=stamp(hi-60*DAY)
+        upper=stamp(hi)
+        # Only the first item per peer needs a predecessor outside the window.
+        # Preserve the original lower bound and all category/type exclusions.
+        returns=[0,0]
+        prior={}
+        recent="select m.c,t"+source+" and cat='person' order by t,m.c,m.id"
+        seek="select t"+source+" and m.c=? order by t desc,m.id desc limit 1"
+        for peer,ts in st.db.execute(recent,[a,lower,upper,*params[3:]]):
+            if peer not in prior:
+                row=st.db.execute(seek,[a,params[1],lower,*params[3:],peer]).fetchone()
+                prior[peer]=row[0] if row else None
+            if prior[peer] is not None and ts-prior[peer]>=30*86400:
+                returns[int(ts>=cutoff)]+=1
+            prior[peer]=ts
+        for window,count in zip(windows,returns):
+            window['returns']=count or 0
+        more['factWindows']=windows
+    elif page=='Insights' and 'factWindows' not in ready:
+        more['factWindows']=[]
+    if 'textLengths' not in ready and (page=='DNA' or code):
+        counts=Counter()
+        lengths=source
+        if not code and (hi-lo).days>365:
+            lengths=source.replace('msg m join chat h','chat h cross join msg m').replace(' and t',' and +t')
+        for length,count in st.db.execute("select m.n,count(*)"+lengths+" and m.k='text' and m.n is not null group by m.n",params):
+            counts[length]=count
+        more['textLengths']=distribution(counts)
+    if page=='Race' and not code:
+        more['raceRanks']=race_ranks(st.db,source,params)
+        more['ranks']={key:sorted((r[:3] for r in rows),key=lambda r:(-r[1],r[0]))
+                       for key,rows in more['raceRanks']['month'].items()}
+    if 'ranks' not in ready and page=='Timeline' and not code:
         ranks={}
         sql="select m.c,strftime('%Y-%m',t,'unixepoch','localtime'),count(*),sum(o)"+source+" and cat='person' group by 1,2 order by 2,3 desc,1"
         for ident,month,n,s in st.db.execute(sql,params):
             ranks.setdefault(month,[]).append([ident,n,s])
         more['ranks']=ranks
-    if page in ('Records','Timeline','Milestones'):
+    if 'milestones' not in ready and page in ('Records','Timeline','Milestones'):
         more['milestones']=locate_goals(st.db,data['daily'],source,params)
     return more
 
@@ -199,7 +343,7 @@ def overview_token(db, key, lo):
 
 
 def load_overview(db, account, token):
-    row = db.execute('select payload from summary where key=? and length(payload)<=524288',
+    row = db.execute('select payload from summary where key=? and length(payload)<=4194304',
                      ('overview:'+str(account),)).fetchone()
     if row:
         try:
@@ -214,11 +358,11 @@ def load_overview(db, account, token):
 
 def save_overview(st, account, token, data, epoch, revisions):
     db = getattr(st, 'publisher', None)
-    if db is None or not data['total'] or len(data['rows'])>3000:
+    if db is None or not data['total'] or len(data['rows'])>25000:
         return
     payload = json.dumps(data, ensure_ascii=False, separators=(',', ':'))
     body = json.dumps([token, sha256(payload.encode()).hexdigest(), payload], ensure_ascii=False)
-    if len(body.encode())>524288:
+    if len(body.encode())>4194304:
         return
     try:
         with db:
@@ -241,6 +385,17 @@ def view_snapshot(st,q,cache):
     a=q['a']
     db=st.db
     page=q['page']
+    st.bypass=bool(q.get('fresh'))
+    st.syncing=bool(q.get('syncing'))
+    if page=='Reports' and not q.get('c') and q.get('reportMode') not in ('annual','period','pass','friend'):
+        # No message scans or artwork to choose a report.
+        out=view_snapshot(st,dict(q,page='Settings'),cache)
+        cfg=st.selected_filters(a,q.get('group'))
+        people=[] if 'person' in cfg['hide'] else [[c,n] for c,k,n in out['chats']
+                               if k=='person' and c not in cfg['exclude']]
+        out.update(reportShell=True,reportPeople=people if not q.get('private') else [],
+                   templates=[] if q.get('private') else st.get('templates:'+str(a),[]),chats=[],legacy=[])
+        return out
     if page=='Compare' and not q.get('c'):
         out=view_snapshot(st,dict(q,page='DNA'),cache)
         if q.get('other'):
@@ -252,11 +407,26 @@ def view_snapshot(st,q,cache):
         marks=st.get('eras:'+str(out['a']),[])
         out['eras']=eras(out['data'],out['extra'].get('ranks',{}),[] if q.get('private') else marks)
         out['manual']=bool(marks) and not q.get('private')
+        token=(a,date.today(),analytic_filters(st.cfg),st.get('epoch:*'),st.get('epoch:'+str(a)),
+               tuple(db.execute('select c,v from revision where a=? order by c',(a,))),zone_key())
+        if not q.get('private') and (getattr(st,'anniversary_key',None)!=token or q.get('fresh')):
+            cached=read_piece(st,a,'anniversary',repr(token))
+            if cached is None:
+                cached=upcoming_anniversaries(db,a,st.cfg,date.today())
+                write_piece(st,a,'anniversary',repr(token),cached)
+            st.anniversary_values=cached
+            st.anniversary_key=token
+        out['anniversaries']=[] if q.get('private') else st.anniversary_values
         if not q.get('private'):
             out['journal']['notes']=st.get('notes:'+str(out['a']),[])
         return out
     code=q.get('c','')
-    scope=q.get('scope','')
+    friend_report=page=='Reports' and q.get('reportMode')=='friend' and not code
+    if friend_report:
+        code=q.get('reportPeer','')
+        if not re.fullmatch(r'u[1-9][0-9]{0,14}',code) or q.get('private'):
+            raise ValueError('peer')
+    scope='person' if friend_report else q.get('scope','')
     if scope not in CATEGORIES:
         scope=''
     cfg=st.selected_filters(a,q.get('group'))
@@ -282,28 +452,42 @@ def view_snapshot(st,q,cache):
     policy=rules(st.get('rules:'+str(a),{}))
     model_key=json.dumps(st.get('model:'+str(a),{})) if code else ''
     signature=(epoch,model_key,tuple(policy.values()),rev.get(code,0) if code else tuple(sorted(rev.items())))
-    key=(a,q.get('lo') or '',hi,code,scope,page=='Media',json.dumps(cfg),zone_key(),signature)
+    key=(a,q.get('lo') or '',hi,code,scope,page=='Media',analytic_filters(cfg),zone_key(),signature)
     if q.get('fresh'):
         cache.clear()
         st.fragments={}
     entry=None if page=='Settings' else cache.get(key)
     token=None
-    if (not entry and page=='Overview' and not any(q.get(k) for k in
+    projection_token=None
+    projection='media' if page=='Media' and not scope else 'personal' if scope=='person' and page not in ('Media','Settings') else None
+    if not entry and projection and not code and not q.get('lo') and not q.get('group') and not q.get('private') and hi==date.today():
+        projection_token=overview_token(db,key,lo)
+        projection_data=read_piece(st,a,projection,projection_token)
+        if projection_data is not None:
+            entry=(now,projection_data,{})
+            cache[key]=entry
+    if (not entry and page not in ('Settings','Media') and not any(q.get(k) for k in
             ('private','group','lo','c','scope','syncing')) and hi==date.today()):
         token=overview_token(db,key,lo)
         saved=None if q.get('fresh') else load_overview(db,a,token)
+        if saved is None and not q.get('fresh'):
+            legacy=(*key[:6],json.dumps(cfg),*key[7:])
+            saved=load_overview(db,a,overview_token(db,legacy,lo))
         if saved is not None:
             # Only the numeric view is reused. Re-read settings, checkpoints,
             # coverage and job state from this transaction on every request.
             st.from_disk=True
             entry=(now,saved,{})
             cache[key]=entry
-    if not entry or now-entry[0]>900:
+    if not entry and page=='Diagnostics' and not code and not q.get('verify') and getattr(st,'defer_count',False):
+        # The health panel needs the selected dates, never a reconstructed timeline.
+        entry=(now,dict(lo=str(lo),hi=str(hi),total=0,rows=[]),{})
+    if not entry:
         initial={}
         if not code and not q.get('lo') and page!='Settings':
-            bundle=('bundle',a,hi,lo,json.dumps(cfg),zone_key(),signature)
+            bundle=('bundle',a,hi,lo,analytic_filters(cfg),zone_key(),signature)
             pack=cache.get(bundle)
-            if not pack or now-pack[0]>900:
+            if not pack:
                 for old in list(cache):
                     if old[0]=='bundle' and old!=bundle and old[1]==a:
                         del cache[old]
@@ -325,6 +509,8 @@ def view_snapshot(st,q,cache):
         if not q.get('lo') and page!='Settings':
             first=min(data['daily'],default=str(hi))
             data.update(lo=first,days=(hi-date.fromisoformat(first)).days+1)
+        if projection_token:
+            write_piece(st,a,projection,projection_token,data)
         if token:
             save_overview(st,a,token,data,epoch,rev)
         entry=(now,data,initial)
@@ -334,29 +520,67 @@ def view_snapshot(st,q,cache):
             cache[key]=entry
     cached,data,parts=entry
     lo=date.fromisoformat(data['lo'])
-    if (page=='Reports' and lo.year>2013 and not code and 'yearBefore' not in parts
+    if (page=='Reports' and q.get('reportMode')=='annual' and lo.year>2013 and not code and 'yearBefore' not in parts
             and lo.month==1 and lo.day==1 and hi==date(lo.year,12,31)):
-        parts['yearBefore']=st.report(a,date(lo.year-1,1,1),date(lo.year-1,12,31),compare=False)['total']
+        # This card needs just one number, not a second year of charts and per-chat aggregates.
+        criteria=['m.a=?','m.t>=?','m.t<?']
+        values=[a,stamp(date(lo.year-1,1,1)),stamp(date(lo.year,1,1))]
+        for field,blocked in [('h.cat',st.cfg['hide']),('m.k',st.cfg['skip']),('m.c',st.cfg['exclude'])]:
+            if blocked:
+                criteria.append(field+' not in ('+','.join('?' for _ in blocked)+')')
+                values.extend(blocked)
+        parts['yearBefore']=db.execute('select count(*) from msg m join chat h using(a,c) where '+' and '.join(criteria),values).fetchone()[0]
     if page=='Reports':
         data=dict(data,yearBefore=parts.get('yearBefore'))
     wanted=[]
-    if (code and data.get('people')) or page in ('Relationships','Reports','Records','DNA'):
+    if code or page=="DNA":
+        wanted.append("textLengths")
+    if page=="Insights":
+        wanted.append("factWindows")
+    if (code and data.get('people')) or page in ('Relationships','Records','DNA','Insights'):
         wanted.append('social')
-    if not code and page in ('Race','Timeline'):
+    if not code and page=='Race':
+        wanted.append('raceRanks')
+    if not code and page=='Timeline':
         wanted.append('ranks')
     if not code and page in ('Timeline','Records'):
         wanted.append('milestones')
+    extras_key=sha256(repr((key,lo,date.today())).encode()).hexdigest() if wanted else ''
+    shareable=not code and not q.get('private') and not q.get('group') and not q.get('lo') and not q.get('syncing')
+    def item_key(k):
+        if k=='social' and 'person' not in st.cfg['hide']:
+            return sha256(repr((a,hi,signature,zone_key(),tuple(cfg['skip']),tuple(cfg['exclude']),date.today())).encode()).hexdigest()
+        return extras_key
+    if shareable:
+        # A first cold aggregation already provides ranks. Save those too:
+        # a restored overview has numbers but no per-month leaderboard.
+        if page=='Timeline' and 'ranks' in parts and not parts.get('ranksSaved'):
+            write_piece(st,a,'ranks',item_key('ranks'),parts['ranks'])
+            parts['ranksSaved']=True
+        for k in wanted:
+            if k not in parts:
+                saved=read_piece(st,a,k,item_key(k))
+                if saved is not None:
+                    parts[k]=saved
+                    if k=='ranks':parts['ranksSaved']=True
+                    if isinstance(cache,ViewCache):cache.resize(key)
     if any(k not in parts for k in wanted):
+        missing=[k for k in wanted if k not in parts]
         if page=='Timeline' and 'ranks' in parts:
             parts.update(extended_report(st,data,a,lo,hi,code,'Milestones'))
         else:
-            parts.update(extended_report(st,data,a,lo,hi,code,page))
+            parts.update(extended_report(st,data,a,lo,hi,code,page,parts))
+        if shareable:
+            for k in missing:
+                if k in parts:write_piece(st,a,k,item_key(k),parts[k])
         if isinstance(cache,ViewCache):
             cache.resize(key)
     model=model_settings(st.get('model:'+str(a),{}))
     if code and model['enabled'] and code in parts.get('social',{}):
         model['history']=parts['social'][code].get('scoreHistory',[])
-        model['result']=relationship(data,parts['social'][code],model['weights'])
+        model['result']=relationship(data,parts['social'][code],model['weights'],forecast=False)
+    if code and q.get('factForecast') and not q.get('private'):
+        model['activityForecast']=activity_forecast(data)
     lexicon=dict(enabled=a in st.get('textOptIn',[]))
     if q.get('private'):
         lexicon['enabled']=False
@@ -376,7 +600,12 @@ def view_snapshot(st,q,cache):
             samples=counts.pop('@sample',0)
             lexicon['emoji'].append(dict(month=month,samples=samples,n=sum(counts.values()),top=counts.most_common(3)))
         lexicon.update(samples=totals.pop('@sample',0),tokens=totals.most_common())
-    extras=journal(st,a,data,page)
+    awards=achievement_snapshot(st,a,q.get('private')) if page=='Goals' else None
+    extras=journal(st,a,data,page,st.achievement_daily if awards else None) if not q.get("private") else dict(goals=[],notes=[])
+    if not q.get("private"):
+        extras["egg"]=st.get("achievementEgg:"+str(a),"")
+    if page=="Goals":
+        extras["achievements"]=awards
     if page=='Calendar':
         if 'anomalies' not in parts:
             parts['anomalies']=anomalies(data)
@@ -414,7 +643,11 @@ def view_snapshot(st,q,cache):
     info=diagnostics(st,a,q.get('verify',False)) if page=='Diagnostics' else None
     if info:
         info.update(rebuilt=getattr(st,'rebuilt',0),hits=getattr(st,'hits',0),cache=len(cache),fragments=len(getattr(st,'fragments',{})))
+        check_token=repr((key,lo,hi))
+        if not q.get('verify'):
+            info['previous']=read_piece(st,a,'check',check_token)
         if q.get('verify') and not code:
+            if hasattr(st,'stage'):st.stage(2)
             # Count excluded rows independently so a broken aggregate cannot cancel itself.
             raw, ranks = build_buckets(st, a, lo, hi, st.cfg)
             expected = merge_buckets(raw, lo, hi, scope, False)
@@ -424,6 +657,7 @@ def view_snapshot(st,q,cache):
                 if items:
                     conditions.append(field + ' in (' + ','.join('?' * len(items)) + ')')
                     args.extend(items)
+            if hasattr(st,'stage'):st.stage(3)
             excluded = db.execute(
                 'select count(*) from msg m join chat using(a,c) where a=? and (' +
                 ' or '.join(conditions) + ')', args).fetchone()[0]
@@ -435,16 +669,19 @@ def view_snapshot(st,q,cache):
                 and ('ranks' not in parts or parts['ranks'] == ranks)
                 and totals_match(data, info['messages'], excluded)
             )
+            info['checkedAt']=int(time.time())
+            write_piece(st,a,'check',check_token,{k:info[k] for k in ('checkedAt','checked','consistent','orphans')})
     details=None
-    if not q.get('private') and (page=='Messages' or code) and data['rows']:
+    if not q.get('private') and (page=='Messages' or (code and not friend_report)) and data['rows']:
         excluded=list(cfg['skip'])
         if page=='Media':
             excluded.extend(k for k in KINDS if k not in MEDIA)
         where=' and m.k not in ('+','.join('?'*len(excluded))+')' if excluded else ''
         token=(db.total_changes,db.execute('pragma data_version').fetchone()[0])
-        if parts.get('metadata_token')!=token:
-            parts['metadata']=message_details(db,a,dict(rows=data['rows'],start=stamp(lo),end=stamp(hi+DAY),excluded=excluded,where=where))
-            parts['metadata_token']=token
+        metadata_token=(token, bool(q.get('authorsOnly')))
+        if parts.get('metadata_token')!=metadata_token:
+            parts['metadata']=message_details(db,a,dict(rows=data['rows'],start=stamp(lo),end=stamp(hi+DAY),excluded=excluded,where=where),authors_only=bool(q.get('authorsOnly')))
+            parts['metadata_token']=metadata_token
             if isinstance(cache,ViewCache):
                 cache.resize(key)
         details=parts['metadata']
@@ -456,7 +693,7 @@ def view_snapshot(st,q,cache):
                   db.execute('select 1 from chat where a=? limit 1',(a,)).fetchone() or
                   db.execute('select 1 from kv where k in (?,?)',('filters'+owner,'appearance'+owner)).fetchone())
     return dict(firstSetup=not existing and not setup,basic=prefs.get('basic',not existing),collectionMode=collection({}) if q.get('private') else setup or collection({}),metaResume=metaResume,templates=templates,details=details,groups=[] if q.get('private') else st.get('groups:'+str(a),[]),inbox=st.get('inbox:'+str(a),dict(items=[])),welcome=prefs.get('welcome',False),
-                navigation=st.get('navigation:'+str(a)),layout=st.get('layout:'+str(a)),lexicon=lexicon,model=model,policy=policy,attention=attention(data['rows']) if page=='DNA' else None,journal=extras,health=info,quality=quality,data=data,extra={k:parts[k] for k in wanted if k in parts},a=a,accounts=accounts,
+                archived=None if q.get('private') else st.get('archiveCodes:'+str(a)),navigation=st.get('navigation:'+str(a)),layout=st.get('layout:'+str(a)),lexicon=lexicon,model=model,policy=policy,attention=attention(data['rows']) if page=='DNA' else None,journal=extras,health=info,quality=quality,data=data,extra={k:parts[k] for k in wanted if k in parts},a=a,accounts=accounts,
                 cfg=cfg,pins=st.get('pins:'+str(a),[]),style=st.get('appearance:'+str(a),st.get('appearance',{})),stamp=int(cached*1000),mode=st.get('importSpeed:'+str(a),st.get('importSpeed','auto')),
                 hasCursor=has_cursor,
                 chats=list(db.execute('select c,cat,name from chat where a=? order by name',(a,))) if page=='Settings' else [],

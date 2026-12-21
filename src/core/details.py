@@ -51,17 +51,18 @@ def enrich(row,msg):
     return row
 
 
-def message_details(db,a,data):
+def message_details(db,a,data,authors_only=False):
     participants,stickers,packs,counts=Counter(),Counter(),Counter(),Counter()
     known=sent=received=chosen_samples=authors=identified=0
     # Batch bounded lists to stay below the legacy SQLite parameter limit.
     peers = [row['c'] for row in data['rows']]
+    cols = 'd.author, null, null, null, 0' if authors_only else 'd.author,d.sticker,d.pack,d.reactions,m.o'
     for pos in range(0, len(peers), 500):
         batch = peers[pos:pos+500]
         marks = ','.join('?'*len(batch))
-        query = f'''select d.author,d.sticker,d.pack,d.reactions,m.o
+        query = f'''select {cols}
           from msg_extra d cross join msg m on m.a=d.a and m.c=d.c and m.id=d.id
-          where d.a=? and d.c in ({marks}) and m.t>=? and m.t<?''' + data['where']
+          where d.a=? and d.c in ({marks}) and m.t>=? and m.t<?''' + data['where'] + (' and d.author is not null' if authors_only else '')
         args = (a, *batch, data['start'], data['end'], *data['excluded'])
         for author,sticker,pack,raw,out in db.execute(query, args):
             if author:

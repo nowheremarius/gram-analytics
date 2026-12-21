@@ -38,6 +38,7 @@ class FullImport:
         self.store=plugin.st
         self.status=dict(a=a,stage='dialogs',total=0,complete=0,scanned=0,added=0,failed=0,wait=0,partial=False)
         self.dialogs={}
+        self.archive_codes=set()
         self.photos={}
         self.next_notice=0
         self.last_live=0
@@ -310,6 +311,8 @@ class FullImport:
                         and getattr(photo,'dc_id',None)):
                     self.photos[code]=(ip,photo.photo_id,photo.dc_id)
                 self.dialogs[code]=(meta,ip,d.top_message)
+                if folder==1:
+                    self.archive_codes.add(code)
                 stamp_=times.get((code,d.top_message))
                 if not d.pinned and stamp_:
                     pivot=(stamp_,d.top_message,ip,code)
@@ -321,6 +324,11 @@ class FullImport:
                 break
             dt,mid,peer,code=pivot
             seen.add((code,mid))
+
+    def save_archive(self):
+        if not self.status['partial']:
+            with self.store.db:
+                self.store.put('archiveCodes:'+str(self.a),sorted(self.archive_codes))
 
     def run(self):
         try:
@@ -334,6 +342,8 @@ class FullImport:
         if self.policy['mode']=='full' and self.policy['depth']=='all' and not self.status['failed'] and not self.status['partial'] and not self.store.filters(self.a)['days'] and not self.store.get('incomplete:'+str(self.a)):
             with self.store.db:
                 self.store.put('complete:'+str(self.a),int(time.time()))
+                if self.proven_empty_directory and not self.local and not self.status['scanned'] and not self.store.get('achievementEgg:'+str(self.a)) and not self.store.db.execute('select 1 from msg where a=? limit 1',(self.a,)).fetchone():
+                    self.store.put('achievementEgg:'+str(self.a),'ready')
         self.show(stage='finished')
 
     def scan(self):
@@ -344,12 +354,17 @@ class FullImport:
         self.show(saved=saved)
         for folder in (0,1):
             self.list_folder(folder)
+        self.save_archive()
         self.p.peers=(self.a,{k:v[1] for k,v in self.dialogs.items()})
         self.p.publish_photos(self.a,self.photos)
         for meta,peer,top in self.p.local_dialogs:
             self.dialogs.setdefault(meta[0],(meta,peer,top))
-        if not self.dialogs:
+        if not self.dialogs and self.status['partial']:
             raise RuntimeError('dialogs')
+        # Filtering out every chat or skipping an existing import cursor does not prove an empty account.
+        self.proven_empty_directory=(not any(v[2] for v in self.dialogs.values()) and
+            not self.policy.get('omit') and set(self.policy.get('cats',()))==set(CATEGORIES) and
+            not any(self.store.filters(self.a).get(k) for k in ('exclude','skip','hide','days')))
         self.dialogs={k:v for k,v in self.dialogs.items() if accepts_chat(self.policy,k,v[0][1])}
         pending=deque()
         for code,(meta,peer,top) in self.dialogs.items():
@@ -460,6 +475,7 @@ class AvatarRefresh(FullImport):
     def run(self):
         for folder in (0,1):
             self.list_folder(folder)
+        self.save_archive()
         if self.status['partial'] and not self.dialogs:
             raise RuntimeError('dialogs')
         self.p.peers=(self.a,{k:v[1] for k,v in self.dialogs.items()})

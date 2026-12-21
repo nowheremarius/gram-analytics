@@ -13,7 +13,7 @@ native.webview_open=lambda payload:events.put(json.loads(payload))
 native.webview_close=lambda id:None
 import _compat,extera_host,metadata_parser,plugin_guard
 _compat.install()
-path=str(Path(__file__).resolve().parents[2]/'Gram Analytics 2.0.0-beta.3.plugin')
+path=str(Path(__file__).resolve().parents[1]/'dist'/'Gram Analytics 2.0.0.plugin')
 assert metadata_parser.read_metadata(path)['id']=='gram_analytics'
 scan=plugin_guard.scan(path)
 print('scan',scan['findings'],scan['endpoints'])
@@ -41,24 +41,36 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
     mount=events.get(timeout=4)
     events.get(timeout=4)
     assert extera_host._menu_items
-    browser=pw.chromium.launch(channel='msedge',headless=True)
+    import os
+    browser=pw.chromium.launch(**({'executable_path':os.environ['CHROME_BIN']} if os.environ.get('CHROME_BIN') else {'channel':'msedge'}),headless=True)
     page=browser.new_page(viewport=dict(width=1280,height=800))
     fallback=browser.new_page()
-    fallback.evaluate("window.chrome.webview={postMessage:s=>window.sent=JSON.parse(s)}")
+    fallback.evaluate("window.chrome ||= {}; window.chrome.webview={postMessage:s=>window.sent=JSON.parse(s)}")
     fallback.evaluate(mount)
     assert fallback.evaluate("window.sent.data.op")=='view'
     fallback.close()
     errors=[]
     page.on('pageerror',lambda e:errors.append(str(e)))
     page.on('console',lambda m:errors.append(m.text) if m.type=='error' else None)
-    page.set_default_timeout(3000)
-    page.set_content('<script>window.exd={send:x=>window.command=x,onMessage:f=>window.handler=f,_deliver:x=>window.handler(x)}</script>'+html)
+    page.set_default_timeout(12000)
+    page.set_content('<script>window.exd={send:x=>{if(x.op==="visiblePhotos")window.lastPortraitRequest=x;else window.command=x},onMessage:f=>window.handler=f,_deliver:x=>window.handler(x)}</script>'+html)
     def respond():
         q=page.evaluate('window.command')
         plugin.window._handle(dict(event='message',data=q))
-        code=events.get(timeout=5)
-        page.evaluate(code)
-        assert not errors,errors
+        deadline=time.monotonic()+10
+        while True:
+            code=events.get(timeout=max(.1,deadline-time.monotonic()))
+            page.evaluate(code)
+            assert not errors,errors
+            # A previous route may have queued a separate photo-owner notice.
+            # Dispatch it, but do not mistake it for the active view result.
+            if q.get('op')!='view':
+                break
+            payload=json.loads(code.removeprefix('window.exd && window.exd._deliver(').removesuffix(');'))
+            if payload.get('seq')==q.get('seq'):
+                assert not payload.get('error'),payload
+                break
+            assert time.monotonic()<deadline, q
     respond()
     assert page.locator('.empty').count()
     assert page.locator('#wizard').is_visible()
@@ -162,14 +174,21 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
     sample=tl.TL_user(id=10,photo=tl.TL_userProfilePhoto(photo_id=99,dc_id=2))
     jpg=page.evaluate("()=>{let el=document.createElement('canvas');el.width=el.height=160;return el.toDataURL('image/jpeg').split(',')[1]}")
     page.evaluate("d=>window.handler(d)",dict(photoOwner=7,first=True,last=True,photos={'u'+str(i):jpg for i in range(10,81)}))
-    for i in range(22):
+    for i in (i for i in range(22) if i != 2):
         page.click(f'[data-act=nav{i}]')
         respond()
         assert page.locator('section img:not(.portrait img)').count()==0
         assert page.locator('article, canvas').count()>0
         print(i,page.locator('h1').inner_text())
+        if i==10:
+            group=page.locator('.tracklist details[data-month]').first
+            assert group.locator('.item[data-id]').count()==0
+            group.locator('summary').click()
+            page.wait_for_function("document.querySelector('.tracklist details[open]')?.dataset.filled==='1'")
+            assert group.locator('.item[data-id]').count()==page.evaluate("extra().ranks[document.querySelector('.tracklist details[open]').dataset.month]?.length||0")
+            group.locator('summary').click()
         if i==0 and len(sys.argv)>1: page.screenshot(path=sys.argv[1])
-        if i in (0,2,8):
+        if i in (0,3):
             page.wait_for_function("document.querySelector('.portrait img')?.naturalWidth===160")
         if i==0:
             assert page.locator('#releaseNotes p').count()==5
@@ -182,20 +201,21 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
                 respond()
                 respond()
             page.click('[data-act=sideEdit]')
-            page.check('[data-group=sidePin][value="2"]')
-            page.uncheck('[data-group=sideShow][value="3"]')
+            assert not page.locator('[data-group=sidePin][value="2"]').count()
+            page.check('[data-group=sidePin][value="3"]')
+            page.uncheck('[data-group=sideShow][value="4"]')
             page.click('[data-act=sideUp1]')
             side_save('sideSave')
             assert page.evaluate('R.navigation.order.slice(0,3).join()')=='0,1,20'
-            assert page.locator('nav button').first.get_attribute('data-act')=='nav2'
-            assert not page.locator('nav [data-act=nav3]').count()
+            assert page.locator('nav button').first.get_attribute('data-act')=='nav3'
+            assert not page.locator('nav [data-act=nav4]').count()
             side_save('sideFold0')
             assert not page.locator('nav [data-act=nav0]').count()
-            assert page.locator('nav [data-act=nav2]').count()==1
+            assert page.locator('nav [data-act=nav3]').count()==1
             page.click('[data-act=sideEdit]')
             page.click('[data-act=sideReset]')
             side_save('sideSave')
-            assert page.locator('nav [data-act^=nav]').count()==22
+            assert page.locator('nav [data-act^=nav]').count()==21
             assert page.evaluate('R.navigation.order.slice(0,3).join()')=='0,20,1'
             previous=page.input_value('#period')
             page.select_option('#period','30' if previous!='30' else '90')
@@ -237,6 +257,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
             assert page.evaluate('R.policy.gap===20')
         if i in (16,17):
             kind='notes' if i==16 else 'goals'
+            if i==17: page.click('[data-act=goalSubpagemine]')
             page.click('[data-act=add'+kind+']')
             page.fill('#entryTitle','<img> Test')
             page.click('[data-act=saveEntry]')
@@ -263,11 +284,14 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
                                             {date:'2021-04-30',score:55,values:[0.7],days:30}]);
                 return box.querySelectorAll('[data-tip]').length===2 && box.textContent.includes('+15');
             }''')
-        if i==2:
+        if i==3:
+            page.evaluate("run('nav2')")
+            respond()
+            assert page.evaluate("page===3 && filter==='person'")
             page.fill('#find','Contact')
             scroll=page.evaluate("()=>{const el=document.querySelector('.table');el.scrollTop=180;return el.scrollTop}")
             assert scroll>0
-            page.click('[data-act=nav3]')
+            page.click('[data-act=nav1]')
             respond()
             page.click('[data-act=trailBack]')
             respond()
@@ -275,10 +299,10 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
             assert page.evaluate("document.querySelector('.table').scrollTop")==scroll
             page.click('[data-act=trailNext]')
             respond()
-            assert page.evaluate('page===3')
+            assert page.evaluate('page===1')
             page.click('[data-act=trailBack]')
             respond()
-            page.fill('#find','')
+            page.evaluate("document.querySelector('#find').value='';document.querySelector('#find').dispatchEvent(new Event('input',{bubbles:true}))")
             page.click('details:has([data-act=createGroup]) summary')
             page.click('[data-act=createGroup]')
             page.fill('#groupTitle','Sample')
@@ -304,6 +328,16 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
             page.evaluate("window.handler({done:true,metadata:[0,0,false]})")
             respond()
         if i==7:
+            assert page.locator('canvas').count()==0
+            page.click('[data-act=generateReport]')
+            old_seq=page.evaluate('window.command.seq')
+            page.click('[data-act=stopReport]')
+            respond()
+            page.evaluate("old=>window.handler({seq:old,error:'TimeoutError'})",old_seq)
+            assert page.locator('canvas').count()==0
+            assert page.locator('[data-act=generateReport]').is_visible()
+            page.click('[data-act=generateReport]')
+            respond()
             page.click('[data-act=next]')
             page.click('[data-act=png]')
             respond()
@@ -316,6 +350,8 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
             page.click('[data-act=card-period]')
             respond()
             page.select_option('#period','30')
+            respond()
+            page.click('[data-act=generateReport]')
             respond()
             assert page.evaluate('D.days')==30
             page.click('[data-act=makeReport]')
@@ -370,16 +406,22 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
             respond()
             page.click('[data-act=card-annual]')
             respond()
+            page.click('[data-act=generateReport]')
+            respond()
             if len(sys.argv)>1:Path(sys.argv[1]).with_suffix('.pdf').write_bytes(pdf.read_bytes())
         if i==8:
+            page.click('[data-act=prefsGroup10]')
             page.click('[data-act=releaseOpen]')
             assert page.locator('dialog #releaseNotes p').count()==5
             page.keyboard.press('Escape')
+            page.click('[data-act=prefsGroup1]')
             page.click('[data-act=tint-mint]')
+            respond()
+            page.click('[data-act=prefsGroup3]')
             page.check('[data-group=snow]')
-            page.click('[data-act=saveStyle]')
             respond()
             assert page.locator('#flakes i').count()==34
+            page.click('[data-act=prefsGroup0]')
             page.select_option('#lang','en')
             page.click('[data-act=save]')
             respond()
@@ -396,14 +438,15 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
             page.locator('summary').first.click()
         if i==11:
             assert page.locator('.racer').count()
-            page.click('[data-act=mode-month]')
+            page.select_option('#raceUnit','week')
             page.click('[data-act=racePlay]')
             page.click('[data-act=raceLast]')
             assert page.locator('#monthLabel').inner_text()
         if i==12:
-            assert page.locator('#orbit circle').count()>1
+            assert page.locator('#orbit g[data-id]').count()>1
             page.fill('#orbitFind','No match')
-            assert page.locator('#orbit circle').count()==0
+            page.locator('#orbitFind').press('Tab')
+            assert page.locator('#orbit g[data-id]:not([style*=".22"])').count()==0
             page.fill('#orbitFind','')
         if i==13:
             page.locator('.goal .jump').first.click()
@@ -430,6 +473,9 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
                 respond()
                 if mode=='friend':
                     page.select_option('#friend',index=1)
+                page.click('[data-act=generateReport]')
+                respond()
+                if mode=='friend':
                     page.click('[data-act=next]')
                 page.click('[data-act=png]')
                 respond()
@@ -465,6 +511,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
         page.click('[data-act=nav8]')
         respond()
         old_language=page.evaluate('cfg.lang')
+        page.click('[data-act=prefsGroup0]')
         page.select_option('#lang',language)
         page.click('[data-act=save]')
         respond()
@@ -472,7 +519,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
         assert page.evaluate('cfg.lang')==language
         if language!=old_language:
             assert page.locator('#toast').is_hidden() and not page.locator('#toast').text_content()
-        for index in range(22):
+        for index in (i for i in range(22) if i != 2):
             page.click(f'[data-act=nav{index}]')
             respond()
             assert page.evaluate('cfg.lang')==language
@@ -512,7 +559,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
                 page.screenshot(animations='disabled',path=str(Path(sys.argv[1]).with_name('public-'+language+str(index)+'.png')))
             page.click('[data-act=privacy]')
             respond()
-    print('Both locales: 22 pages each')
+    print('Both locales: 21 pages each')
     page.fill('#navFind','Settings')
     assert page.locator('nav button[data-act^=nav]').count()==1
     page.press('#navFind','Enter')
@@ -520,10 +567,13 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,sync_playwri
     page.fill('#preferences','Motion')
     assert page.locator('section .grid>article:visible').count()==1
     page.fill('#preferences','')
+    page.click('[data-act=prefsGroup1]')
     page.select_option('#theme','graphite')
-    page.select_option('#motion','off')
+    respond()
     page.select_option('#density','dense')
-    page.click('[data-act=saveStyle]')
+    respond()
+    page.click('[data-act=prefsGroup3]')
+    page.select_option('#motion','off')
     respond()
     page.click('[data-act=nav0]')
     respond()
@@ -760,7 +810,7 @@ with tempfile.TemporaryDirectory() as tmp:
             pl.photo_after=0
             pl._pump_photo()
         assert posts[-1]['photos']=={'u10':jpg},list(posts[-1].keys())
-        assert pl.photos[1]=={'u10':jpg}
+        assert pl.photos == (7, {'u10': (99, jpg)})
     pl.st.db.close()
     print('Profile photo routing and JPEG delivery OK')
 

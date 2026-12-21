@@ -40,3 +40,17 @@ class SnapshotTest(unittest.TestCase):
         self.assertEqual(set(x[2] for x in group['extra']['milestones']),{'g1'})
         self.assertEqual(group['extra']['social'],{})
         self.assertEqual(view_snapshot(self.st,dict(q,active=2,a=2),cache)['data']['total'],0)
+
+    def test_observations_private_activity_forecast(self):
+        self.st.reader=True
+        q=dict(page='Insights',scope='',a=1,active=1,lo=str(self.lo),hi=str(self.hi))
+        out=view_snapshot(self.st,q,{})
+        self.assertTrue(out['extra']['social'])
+        self.assertEqual(len(out['extra']['factWindows']),2)
+        self.assertGreater(out['extra']['factWindows'][0]['messages'],0)
+        peer=dict(q,page='Chats',c='u3')
+        regular=view_snapshot(self.st,peer,{})
+        self.assertNotIn('activityForecast',regular['model'])
+        self.assertIn('textLengths',regular['extra'])
+        forecast=view_snapshot(self.st,dict(peer,factForecast=True),{})
+        self.assertEqual([v['days'] for v in forecast['model']['activityForecast']['windows']],[7,30])

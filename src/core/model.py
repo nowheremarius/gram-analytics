@@ -105,3 +105,42 @@ class ScoreHistory:
         self.emit(self.end,turns,info)
         info['scoreHistory']=self.series
 
+
+
+def activity_forecast(data):
+    """Rolling-origin baseline and one-step calibration on completed local days."""
+    end=date.fromisoformat(data['hi'])
+    if end>=date.today():
+        end=date.today()-DAY
+    start=date.fromisoformat(data['lo'])
+    span=max(0,(end-start).days+1)
+    counts=[sum(data['daily'].get(str(start+i*DAY),(0,0))) for i in range(span)]
+    active=[i for i,x in enumerate(counts) if x]
+    gaps=sorted(b-a for a,b in zip(active,active[1:]))
+    result=dict(gap=gaps[len(gaps)//2] if gaps else None,
+                trend=[sum(counts[-60:-30]),sum(counts[-30:])] if span>=60 else None,windows=[])
+    for horizon in (7,30):
+        windows=[sum(counts[i:i+horizon]) for i in range(span%horizon,span-horizon+1,horizon)]
+        train=[]
+        bins=[[0,0.,0] for _ in range(5)]
+        hits=base=trials=0.
+        for value in windows:
+            if len(train)>=10:
+                recent=train[-10:]
+                estimate=(sum(x>0 for x in recent)+1)/12
+                baseline=sum(x>0 for x in train)/len(train)
+                actual=int(value>0)
+                hits+=(estimate-actual)**2
+                base+=(baseline-actual)**2
+                trials+=1
+                bucket=bins[min(4,int(estimate*5))]
+                bucket[0]+=1
+                bucket[1]+=estimate
+                bucket[2]+=actual
+            train.append(value)
+        calibrated=bool(trials>=20 and sum(abs(p-y) for _,p,y in bins)/trials<=.10 and hits+.01*trials<base)
+        ordered=sorted(train[-10:]) if len(train)>=10 else []
+        result['windows'].append(dict(days=horizon,trials=int(trials),brier=round(hits/trials,4) if trials else None,
+             baseline=round(base/trials,4) if trials else None,range=[ordered[1],ordered[-2]] if ordered else None,
+             probability=(sum(x>0 for x in train[-10:])+1)/12 if calibrated else None))
+    return result

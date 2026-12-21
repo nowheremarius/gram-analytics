@@ -86,6 +86,62 @@ def anonymize(db,a,stats,lang):
     return dict(stats,rows=[dict(row,name=labels.get(row['c'],prefix)) for row in stats['rows']])
 
 
+def read_piece(st,a,name,token):
+    if not getattr(st,'reader',False) or getattr(st,'bypass',False):
+        return
+    row=st.db.execute('select payload from summary where key glob ? and length(payload)<=4194304 limit 1',
+                      (f'fast6:{a}:{name}',)).fetchone()
+    if row:
+        try:
+            from hashlib import sha256
+            expected,body=json.loads(row[0])
+            if expected==sha256((token+body).encode()).hexdigest():
+                return json.loads(body)
+        except (ValueError,TypeError):
+            pass
+
+
+def write_piece(st,a,name,token,value):
+    from hashlib import sha256
+    target=getattr(st,'publisher',None)
+    if target is None or getattr(st,'syncing',False):
+        return
+    body=json.dumps(value,ensure_ascii=False,separators=(',',':'),default=str)
+    if len(body.encode())>3500000:
+        return
+    payload=json.dumps([sha256((token+body).encode()).hexdigest(),body],ensure_ascii=False)
+    # A late read cannot overwrite a newer revision even for append-only checkpoints.
+    rev=dict(st.db.execute('select c,v from revision where a=?',(a,)))
+    epochs=list(st.db.execute("select k,v from kv where k in ('epoch:*',?) order by k",(f'epoch:{a}',)))
+    prefix=f'fast6:{a}:'
+    try:
+        with target:
+            target.execute('begin immediate')
+            if dict(target.execute('select c,v from revision where a=?',(a,)))!=rev or list(
+                    target.execute("select k,v from kv where k in ('epoch:*',?) order by k",(f'epoch:{a}',)))!=epochs:
+                return
+            if name.startswith('score:'):
+                target.execute('delete from summary where key glob ?',(prefix+'score:*',))
+            target.execute('replace into summary values(?,?)',(prefix+name,payload))
+            target.execute("delete from summary where key glob 'fast6:*' and rowid not in "
+                           "(select rowid from summary where key glob 'fast6:*' order by rowid desc limit 32)")
+    except sqlite3.OperationalError:
+        pass
+
+
+def analytic_filters(cfg):
+    return tuple(tuple(cfg.get(k,())) for k in ('exclude','hide','skip'))+(cfg.get('days',0),)
+
+
+def local_slot(t,last,stamp_hour):
+    # Reuse a local hour only for whole-hour offsets, as in dialog_buckets.
+    if t//3600==stamp_hour:
+        return last,stamp_hour
+    dt=datetime.fromtimestamp(t)
+    return dt,t//3600 if dt.minute*60+dt.second==t%3600 else -1
+
+
+
 class Store:
     def __init__(self, path):
         self.db = db = sqlite3.connect(path, timeout=4)
@@ -185,7 +241,7 @@ class Store:
                         self.db.execute('delete from chat where a=? and not exists(select 1 from msg where a=chat.a and c=chat.c)',(a,))
                         self.invalidate(a)
             # Versioned overview snapshots validate the account revisions on read.
-            self.db.execute("delete from summary where key not glob 'overview:*'")
+            self.db.execute("delete from summary where key not glob 'overview:*' and key not glob 'fast6:*'")
 
     def orphans(self):
         self.db.execute('delete from chat where not exists(select 1 from msg where a=chat.a and c=chat.c)')
@@ -264,7 +320,7 @@ class Store:
                 any(type(i)!=int or not 0<=i<limit for i in ids) or len(set(ids))!=len(ids)):
                 raise ValueError('navigation')
             clean[key]=ids
-        if (len(clean['order'])!=22 or set(clean['hidden']).intersection([0,8]+clean['pinned'])):
+        if (set(clean['order']) not in (set(range(22)),set(range(22))-{2}) or set(clean['hidden']).intersection([0,8]+clean['pinned'])):
             raise ValueError('navigation')
         with self.db:
             self.put('navigation:'+str(a),clean)
@@ -276,12 +332,19 @@ class Store:
             self.put('filters:'+str(a),options(values))
             self.prune(a)
 
-    def mark(self,changed,parts):
+    def mark(self,changed,parts,append=None):
         self.db.executemany("""insert into revision values(?,?,1)
             on conflict(a,c) do update set v=v+1""",changed)
         self.db.executemany('delete from rollup where a=? and c=? and part=?',parts)
         if changed:
-            self.db.execute('delete from summary')
+            # Preserve other accounts and a proven strictly older achievement prefix.
+            self.db.execute("delete from summary where key not glob 'fast6:*' and key not glob 'overview:*'")
+            for owner in {a for a,c in changed}:
+                prefix=f'fast6:{owner}:'
+                lower=(append or {}).get(owner,0)
+                self.db.execute('delete from summary where key=? or (key glob ? and not '
+                                '(key glob ? and cast(substr(key,?) as integer)<?))',
+                                (f'overview:{owner}',prefix+'*',prefix+'score:*',len(prefix+'score:')+1,lower))
 
     def discard_tokens(self,a,c,t,k):
         # No message-level text is retained. Remove an affected day/type rather
@@ -345,6 +408,7 @@ class Store:
             if isinstance(row,EditedEvent) and hasattr(row,'details') and id(row) not in blocked:
                 enriched.setdefault(key,[]).append(row)
         added=0
+        append={}
         touched=set()
         changed=set()
         insert='insert or ignore into msg values(?,?,?,?,?,?,?,?,?,?,?,?,?)'
@@ -444,6 +508,7 @@ class Store:
                             or (excluded.reactions is not null and excluded.reactions is not reactions)''',params)
                 if meta_row is None:
                     if dirty:
+                        append[a]=0
                         changed.add((a,c))
                         touched.add(key)
                         db.execute('delete from chat where a=? and c=? and not exists(select 1 from msg where a=? and c=?)',(a,c,a,c))
@@ -454,9 +519,12 @@ class Store:
                     where chat.cat!=excluded.cat or (excluded.name!='' and chat.name!=excluded.name)""",(a,c,cat,name))
                 if dirty or meta.rowcount:
                     changed.add((a,c))
+                    # An edit can move a timestamp backwards. Never extend across it.
+                    lower=min(x[3] for x in items) if not meta.rowcount and not any(x[12] for x in items) else 0
+                    append[a]=min(append.get(a,lower),lower)
                 if dirty:
                     touched.add(key)
-            self.mark(changed,touched)
+            self.mark(changed,touched,append)
         return added
 
     def forget(self,a,code=''):
@@ -495,7 +563,7 @@ class Store:
                     self.put('filters:'+owner,local)
                 self.invalidate(a)
             else:
-                for key in ('collection','basic','pins','notes','goals','complete','incomplete','epoch','filters','layout','navigation','templates','rules','model','inbox','welcome','importSpeed','appearance','groups','eras'):
+                for key in ('collection','basic','pins','notes','goals','complete','incomplete','epoch','filters','layout','navigation','templates','rules','model','inbox','welcome','importSpeed','appearance','groups','eras','achievementEgg','achievementPins','archiveCodes'):
                     db.execute('delete from kv where k=?',(key+':'+owner,))
                 self.put('textOptIn',[x for x in self.get('textOptIn',[]) if x!=a])
                 self.invalidate()
@@ -602,7 +670,7 @@ class Store:
         if getattr(self,'reader',False):
             return stats
         with db:
-            db.execute('delete from summary where rowid not in (select rowid from summary order by rowid desc limit 3)')
+            db.execute("delete from summary where key not glob 'fast6:*' and key not glob 'overview:*' and rowid not in (select rowid from summary order by rowid desc limit 3)")
             db.execute('replace into summary values(?,?)',(key,json.dumps(stats,ensure_ascii=False)))
         return stats
 

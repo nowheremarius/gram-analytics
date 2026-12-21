@@ -33,12 +33,13 @@ function healthPage(){
  const h=R.health,q=h.quality,s=syncState?.a===a?syncState:{};
  const size=n=>fmt(n/1048576)+' '+T('МиБ','MiB');
  const check=v=>v==null?'—':v?'OK':T('Ошибка','Error');
- return grid(metric(T('Вся база','Database'),size(h.bytes),'database')+metric(title(1),fmt(h.messages),'messages-square')+
+ return grid(metric(T('Вся база','Database'),size(h.bytes),'database')+metric(title(1),h.messages==null?'…':fmt(h.messages),'messages-square').replace('<article>','<article data-health-count>')+
  metric(title(3),fmt(h.chats),'panels-top-left')+metric(title(2),fmt(h.people),'users'),'metrics')+
  grid(panel(T('Хранилище','Storage'),line('Gram Analytics',h.build)+line('SQLite',h.sqlite+' · '+h.mode)+line(T('Схема','Schema'),h.schema)+
  line(T('Диагностика, мс','Diagnostics, ms'),fmt(h.ms))+line(T('Запросы в очереди','Queued views'),h.views)+line(T('Очередь событий','Event queue'),h.queue)+
  line(T('Кэш · сводки / чаты','Cache · views / chats'),h.cache+' / '+h.fragments)+line(T('Блоки · кэш / расчёт','Blocks · hits / builds'),fmt(h.hits)+' / '+fmt(h.rebuilt))+line('SQLite quick_check',check(h.checked))+
  line(T('Итоги выборки','Selection totals'),check(h.consistent))+(h.excluded!=null?line(T('Вне выборки','Outside selection'),fmt(h.excluded)):'')+
+ (h.checkedAt?line(T('Проверено','Checked'),when(h.checkedAt)):h.previous?line(T('Предыдущая проверка','Previous check'),when(h.previous.checkedAt)+' · SQLite '+check(h.previous.checked)+' · '+check(h.previous.consistent)):line(T('Проверка','Check'),T('Не проводилась для этой выборки','Not run for this selection')))+
  '<div class="row">'+btn('verifyDb',T('Проверить','Check'),'check')+btn('healthExport','JSON','download')+btn('refresh',T('Сбросить кэш','Clear cache'))+'</div>')+
  panel(T('Импорт аккаунта','Account import'),line(T('Сохранённые позиции','Saved checkpoints'),q.saved)+line(T('Не завершено','Unfinished'),q.pending)+
  line(T('Повреждено','Invalid'),q.invalid)+line(T('Чаты без позиции импорта','Chats without a checkpoint'),q.missing)+line(T('Последний полный импорт','Last full import'),q.last?when(q.last):'—')+
@@ -65,7 +66,12 @@ function studioAction(x){
   finally{slide=old;wrapped()}
   $('dialog').close();msg('pdf',{image:{pages}});return true
  }
- if(x==='verifyDb'){verifyOnce=true;load();return true}
+ if(x==='verifyDb'){
+   verifyOnce=true;load();
+   const b=document.querySelector('[data-act=verifyDb]');
+   if(b)b.outerHTML='<span role="status" id="checkPhase">1/3 · SQLite</span>'+btn('stopCheck',T('Отменить','Cancel'));
+   return true
+ }
  if(x==='healthExport'){msg(x);return true}
  if(x==='makeSnapshot'){wait();msg('snapshot');return true}
  if(x==='schedule'){msg(x,{days:Number($('#schedule').value)});return true}

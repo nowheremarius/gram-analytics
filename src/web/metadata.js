@@ -1,17 +1,9 @@
 'use strict';
 function metadataPanels(d){
  const rank=items=>items.map(([id,n])=>line(esc(id),fmt(n))).join('')||'—';
- const sample=T('Учтены сообщения с доступными данными','Only messages with available details count');
- const reaction=panel(T('Реакции','Reactions')+' · '+(d.samples?fmt(d.total):'—'),
-  '<small>'+sample+'</small>'+line(T('Сообщений с данными о реакциях','Messages with reaction data'),fmt(d.samples)+' / '+fmt(D.total))+
-  line(T('Известны ваши реакции','Your selection is known'),fmt(d.chosenSamples))+
-  line(T('Ваши реакции','Your reactions'),d.chosenSamples?fmt(d.sent):'—')+
-  line(T('Реакции других на ваши сообщения','Reactions from others on your messages'),d.chosenSamples?fmt(d.received):'—')+rank(d.reactions));
- const stickers=panel(T('Стикеры · ID','Sticker IDs'),line(T('Опознано','Identified'),d.identified?fmt(d.identified):'—')+rank(d.stickers)+
-  '<h3>'+T('Наборы · ID','Set IDs')+'</h3>'+rank(d.packs));
  const members=panel(T('Авторы сообщений в группах','Group authors by ID'),line(T('Известных авторов','Known authors'),d.members?fmt(d.members):'—')+
   line(T('Сообщений с автором','Messages with author'),d.authors?fmt(d.authors):'—')+rank(d.participants));
- return grid(reaction+stickers+(d.authors||scope==='group'?members:''));
+ return d.authors||scope==='group'?grid(members):'';
 }
 
 

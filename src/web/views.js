@@ -22,7 +22,7 @@ function localFormat(type, options) {
 }
 
 function queuePortraits() {
-  if (!portraitFrame && availablePhotos.size && !document.hidden) {
+  if (!portraitFrame && !document.hidden) {
     portraitFrame = requestAnimationFrame(() => {
       portraitFrame = 0;
       visiblePortraits()
@@ -36,6 +36,7 @@ document.addEventListener('scroll', queuePortraits, {
 window.addEventListener('resize', queuePortraits);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
+    if(a&&!privacy){exd.send({op:'visiblePhotos',a,codes:[]});lastWanted=''}
     stopRace();
     clearTimeout(pulseTimer)
   } else {
@@ -76,16 +77,16 @@ function paintNav() {
 function storeView(r) {
   if (!r.data || !r.seq || r.firstSetup || r.health || page === 8 || page === 20 || importing(syncState) || !r.a) return;
   const size = JSON.stringify(r).length * 2;
-  if (size > 1500000) return;
+  if (size > 3145728) return;
   remember(views, currentKey, {
     r,
     size,
     time: Date.now()
-  }, 10);
+  }, 22);
   let used = 0;
   for (const [key, item] of [...views].reverse()) {
     used += item.size;
-    if (used > 6 * 1024 * 1024) views.delete(key)
+    if (used > 14 * 1024 * 1024) views.delete(key)
   }
 }
 
@@ -99,15 +100,17 @@ function restorePosition() {
   }
 }
 
-function load(fresh = false) {
+function load(fresh = false, factForecast = false, keepListFilter = false) {
   const request = {
     other: page === 19 ? compareRange : null,
     photoOwner,
+    factForecast,
     page: pages[page],
     c,
     scope: effectiveScope()
   };
-  const key = JSON.stringify([a, privacy, groupFilter(), dates(), request.page, c, request.scope, request.other]);
+  if(page===7&&!c){request.reportMode=reportRunKey===reportKey()?cardMode:'menu';request.reportPeer=request.reportMode==='friend'?friend:''}
+  const key = JSON.stringify([a, privacy,request.reportMode||'',request.reportPeer||'', groupFilter(), dates(), request.page, c, request.scope, request.other, request.factForecast]);
   if (!fresh && !verifyOnce && pendingView && loadingKey === key) return;
   const box = $('section'),
     changed = R && (R.a !== a || trail.current && trail.current.privacy !== privacy);
@@ -145,7 +148,7 @@ function load(fresh = false) {
   const old = currentKey;
   currentKey = loadingKey = key;
   const pos = positions.get(key);
-  if (pos?.sort && !trail.target && !c && old !== key)({
+  if (pos?.sort && !trail.target && !c && old !== key && !keepListFilter)({
     find,
     filter,
     sort,
@@ -157,23 +160,11 @@ function load(fresh = false) {
   const reuse = hit && Date.now() - hit.time < 60000 && !verifyOnce;
   const keep = old === key && R && !changed && box.querySelector('article') && !box.querySelector('.skeleton');
   if (reuse) {
-    remember(views, key, hit, 10);
-    R = hit.r;
-    D = R.data;
-    cfg = R.cfg;
-    skin = {
-      ...R.style
-    };
-    if (!keep) {
-      render();
-      restorePosition()
-    }
-    box.removeAttribute('aria-busy');
-    pendingView = 0;
-    trailReady();
-    schedulePulse();
-    request.known = R.fingerprint
-  } else {
+    // Reuse only after the backend validates this view in the current snapshot.
+    remember(views,key,hit,22);
+    request.known=hit.r.fingerprint
+  }
+  {
     pendingView = id;
     if (R && !changed) shell();
     else {
@@ -189,22 +180,28 @@ function load(fresh = false) {
     trailButtons();
     const skeleton = () => {
       if (pendingView !== id || keep) return;
-      box.innerHTML = '<div class="skeleton" role="status"><h1>' + esc(title(page)) + '</h1><div class="grid metrics">' +
-        '<i></i>'.repeat(4) + '</div><i></i></div>'
+      if(page===7&&!c){box.innerHTML=reportMenu()+'<article role="status">'+(request.reportMode==='menu'?T('Загрузка параметров…','Loading options…'):T('Рассчитываем статистику…','Calculating statistics…')+btn('stopReport',T('Отменить','Cancel')))+'</article>';return}
+      const shape=c?'profile':({0:'overview',1:'overview',3:'list',4:'chart',5:'overview',6:'facts',8:'settings',9:'profile',
+        10:'chart',11:'ranking',12:'map',13:'list',14:'facts',15:'settings',16:'chart',17:'facts',18:'profile',19:'overview',20:'overview',21:'facts'})[page]||'list';
+      const samples={overview:'<div class="grid metrics">'+'<i></i>'.repeat(4)+'</div><i class="chart"></i>',
+        chart:'<i class="toolbar"></i><i class="chart"></i>',list:'<i class="toolbar"></i>'+'<i class="rowStub"></i>'.repeat(6),
+        facts:'<i class="toolbar"></i>'+'<i class="cardStub"></i>'.repeat(3),settings:'<div class="prefsStub"><i></i><div>'+'<i class="rowStub"></i>'.repeat(5)+'</div></div>',
+        profile:'<i class="profileStub"></i><div class="grid metrics">'+'<i></i>'.repeat(3)+'</div><i class="chart"></i>',
+        ranking:'<i class="toolbar"></i>'+Array.from({length:6},(_,i)=>'<i class="barStub" style="width:'+(96-i*10)+'%"></i>').join(''),
+        map:'<i class="toolbar"></i><i class="mapStub"></i>'};
+      box.innerHTML='<div class="skeleton" role="status" aria-label="'+T('Загрузка','Loading')+'"><h1>'+esc(c?T('Профиль','Profile'):title(page))+'</h1>'+samples[shape]+'</div>'
     };
     if (!R || changed) skeleton();
     else pendingTimer = setTimeout(skeleton, 110)
   }
   viewTimer = setTimeout(() => {
-    if (loadingKey === key && seq === id) reply({
-      seq: id,
-      error: 'TimeoutError'
-    })
-  }, 120000);
+    if (loadingKey === key && seq === id) {msg('stopView',{seq:id});reply({seq:id,error:'TimeoutError'})}
+  }, page===7?60000:120000);
   msg('view', {
     ...request,
     seq: id,
     verify: verifyOnce,
+    authorsOnly: true,
     fresh: !!fresh
   });
   verifyOnce = false
@@ -220,6 +217,7 @@ window.addEventListener('pagehide', () => {
   views.clear();
   positions.clear();
   photos.clear();
+  portraitObserver?.disconnect(); portraitMutations.disconnect();
   availablePhotos.clear()
 })
 
@@ -276,11 +274,6 @@ document.addEventListener('keydown', e => {
   if (e.target.matches('[data-sort],[data-id]:not(button):not(g),article[data-act]') && ['Enter', ' '].includes(e.key)) {
     e.preventDefault();
     e.target.click()
-  }
-  if (e.key === ' ' && e.target.matches('#orbit g')) {
-    e.preventDefault();
-    c = e.target.dataset.id;
-    load()
   }
 });
 document.addEventListener('input', e => {

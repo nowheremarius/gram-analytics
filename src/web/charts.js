@@ -213,6 +213,7 @@ function drawSeries(box) {
     }
     if (plot === 'full') {
       if (box.opened) {
+        if(document.fullscreenElement===box) document.exitFullscreen?.().catch(()=>{});
         box.closest('dialog').close();
         return
       }
@@ -222,7 +223,18 @@ function drawSeries(box) {
       box.opened = true;
       modal(heading || T('График', 'Chart'), '<div id="chartHost"></div>');
       $('#chartHost').append(box);
+      // The modal stays as an in-window fallback when WebView denies fullscreen.
+      let native=false;
+      const changed=()=>{
+        if(document.fullscreenElement===box)native=true;
+        else if(native&&box.opened)box.closest('dialog')?.close();
+      };
+      document.addEventListener('fullscreenchange',changed);
+      if(box.requestFullscreen)box.requestFullscreen().then(changed,()=>{});
+
       $('dialog').addEventListener('close', () => {
+        document.removeEventListener('fullscreenchange',changed);
+        if(document.fullscreenElement===box)document.exitFullscreen?.().catch(()=>{});
         box.opened = false;
         placeholder.replaceWith(box);
         redraw();
