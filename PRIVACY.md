@@ -2,7 +2,7 @@
 
 [English](#english)
 
-Gram Analytics хранит статистику в `analytics.db` в каталоге плагина MawGram. База, резервные копии и экспортированные файлы не зашифрованы.
+Gram Analytics хранит статистику в `analytics.db` в каталоге плагина в клиенте. База, резервные копии и экспортированные файлы не зашифрованы.
 
 ## Что хранится
 
@@ -10,7 +10,7 @@ Gram Analytics хранит статистику в `analytics.db` в катал
 - ID авторов в группах, стикеров и наборов, сведения о реакциях, если Telegram их передал.
 - Настройки, даты сбора, выбранные чаты, позиции импорта, заметки, цели, категории и шаблоны отчётов.
 
-При импорте и просмотре переписки MawGram получает содержимое сообщений от Telegram. Плагин не записывает в базу тексты сообщений и медиафайлы. Аватарки хранятся в памяти.
+При импорте и просмотре переписки клиент получает содержимое сообщений от Telegram. Плагин не записывает в базу тексты сообщений и медиафайлы. Аватарки хранятся в памяти.
 
 Локальный словарь по умолчанию выключен. Он считает слова и эмодзи из фиксированного списка. При отключении плагин удаляет счётчики выбранного аккаунта. Уже созданные копии сохраняются.
 
@@ -28,7 +28,7 @@ Gram Analytics хранит статистику в `analytics.db` в катал
 
 ## English
 
-Gram Analytics keeps `analytics.db` in its MawGram plugin directory. The database, backups and exports are unencrypted.
+Gram Analytics keeps `analytics.db` in the client’s plugin data directory. The database, backups and exports are unencrypted.
 
 ### Stored data
 
@@ -36,7 +36,7 @@ Gram Analytics keeps `analytics.db` in its MawGram plugin directory. The databas
 - Group author IDs, sticker and sticker set IDs, and reaction data when Telegram provides them.
 - Settings, collection dates, selected chats, import checkpoints, notes, goals, categories and report templates.
 
-MawGram receives message content from Telegram during imports and previews. The plugin keeps message bodies and media files out of the database. Profile pictures stay in memory.
+The client receives message content from Telegram during imports and previews. The plugin keeps message bodies and media files out of the database. Profile pictures stay in memory.
 
 The optional dictionary counts a fixed list of words and emoji. It starts disabled. Turning it off deletes the selected account’s counts. Existing backups remain intact.
 

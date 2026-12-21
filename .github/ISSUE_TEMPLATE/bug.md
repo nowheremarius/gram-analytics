@@ -7,7 +7,7 @@ Use sample data. Omit chat names, IDs, messages, databases and memory dumps. For
 
 **Versions**
 
-Gram Analytics, MawGram and Windows
+Gram Analytics, exDesktop / MawGram and Windows
 
 **How to reproduce**
 
