@@ -2,7 +2,7 @@
 
 Local Telegram chat statistics for [exteraGram Desktop](https://github.com/metawka/exDesktop) and [MawGram](https://github.com/mawwki/MawGram).
 
-**[Download 2.0.0](https://github.com/nowheremarius/gram-analytics/releases/download/v2.0.0/Gram.Analytics.2.0.0.plugin)** · [Changelog](CHANGELOG.md) · [SHA-256](https://github.com/nowheremarius/gram-analytics/releases/download/v2.0.0/SHA256SUMS.txt) · [Русский](README.md)
+**[Download 2.0.0](https://github.com/nowheremarius/gram-analytics/releases/download/v2.0.0/Gram.Analytics.2.0.0.plugin)** · [Changelog](CHANGELOG.md) · [Русский](README.md)
 
 ![A 30-day overview using sample data](screenshots/overview-en.png)
 
@@ -21,7 +21,7 @@ Explore 21 sections covering chat and period comparisons, reply times and change
 
 On Windows, use exDesktop 7.5.3.1 or later with plugin support and the WebView2 Runtime. MawGram is also supported. Compatibility checks for exDesktop used its SDK.
 
-1. Download the `.plugin` file and [check its SHA-256 hash](docs/installation.md#english).
+1. Download the `.plugin` file.
 2. Open **Plugins → Install** in your client, select the file, review the scan results and enable Gram Analytics.
 3. Choose a language and collection mode. To include older messages, open **Import**, check the account and select a date range. You can fetch history from Telegram or use a Telegram Desktop JSON export.
 

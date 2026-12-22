@@ -2,13 +2,7 @@
 
 [English](#english)
 
-Скачайте [Gram Analytics 2.0.0](https://github.com/nowheremarius/gram-analytics/releases/download/v2.0.0/Gram.Analytics.2.0.0.plugin) и [SHA256SUMS.txt](https://github.com/nowheremarius/gram-analytics/releases/download/v2.0.0/SHA256SUMS.txt). Откройте PowerShell в папке загрузки и выполните команду.
-
-```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath '.\Gram.Analytics.2.0.0.plugin'
-```
-
-Сравните хеш со строкой для этого файла в `SHA256SUMS.txt`. Если значения различаются, не устанавливайте пакет. Контрольная сумма позволяет проверить целостность файла.
+Скачайте [Gram Analytics 2.0.0](https://github.com/nowheremarius/gram-analytics/releases/download/v2.0.0/Gram.Analytics.2.0.0.plugin).
 
 ## Первая установка
 
@@ -33,7 +27,7 @@ Get-FileHash -Algorithm SHA256 -LiteralPath '.\Gram.Analytics.2.0.0.plugin'
 
 ## English
 
-Download [Gram Analytics 2.0.0](https://github.com/nowheremarius/gram-analytics/releases/download/v2.0.0/Gram.Analytics.2.0.0.plugin) and [SHA256SUMS.txt](https://github.com/nowheremarius/gram-analytics/releases/download/v2.0.0/SHA256SUMS.txt). Run the PowerShell command at the top of this page in your downloads folder. Compare its output with the matching entry in `SHA256SUMS.txt`. Stop if the hashes differ. A checksum verifies file integrity.
+Download [Gram Analytics 2.0.0](https://github.com/nowheremarius/gram-analytics/releases/download/v2.0.0/Gram.Analytics.2.0.0.plugin).
 
 ### First install
 

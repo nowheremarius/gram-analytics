@@ -2,7 +2,7 @@
 
 Локальная статистика переписок Telegram для [exteraGram Desktop](https://github.com/metawka/exDesktop) и [MawGram](https://github.com/mawwki/MawGram).
 
-**[Скачать 2.0.0](https://github.com/nowheremarius/gram-analytics/releases/download/v2.0.0/Gram.Analytics.2.0.0.plugin)** · [История версий](CHANGELOG.md) · [SHA-256](https://github.com/nowheremarius/gram-analytics/releases/download/v2.0.0/SHA256SUMS.txt) · [English](README.en.md)
+**[Скачать 2.0.0](https://github.com/nowheremarius/gram-analytics/releases/download/v2.0.0/Gram.Analytics.2.0.0.plugin)** · [История версий](CHANGELOG.md) · [English](README.en.md)
 
 ![Обзор за 30 дней на демонстрационных данных](screenshots/overview-ru.png)
 
@@ -21,7 +21,7 @@
 
 Для Windows нужны exDesktop версии 7.5.3.1 или новее с поддержкой плагинов и WebView2 Runtime. Также поддерживается MawGram. Совместимость с exDesktop проверялась на уровне SDK.
 
-1. Скачайте файл `.plugin` и [сверьте SHA-256](docs/installation.md).
+1. Скачайте файл `.plugin`.
 2. В клиенте откройте **Plugins → Install**, выберите файл, проверьте результат сканирования и включите Gram Analytics.
 3. Выберите язык и режим сбора. Для загрузки старых сообщений откройте **Импорт**, проверьте аккаунт и укажите период. Можно запросить историю у Telegram или выбрать JSON из экспорта Telegram Desktop.
 
