@@ -47,6 +47,12 @@ python -B build.py
 
 [Тесты](CONTRIBUTING.md) · [Устройство плагина](docs/architecture.md)
 
+
+## Обратная связь
+
+Если вы обнаружили ошибку или хотите предложить новую функцию, создайте [Issue](https://github.com/nowheremarius/gram-analytics/issues).
+
+
 ## Лицензия
 
 [MIT](LICENSE). [Лицензии значков Lucide](LUCIDE-LICENSE.txt).
